@@ -3,65 +3,40 @@
  */
 
 export const FACT_CATALOG = {
-  fact_proclamation: {
-    id: 'fact_proclamation',
-    title: '王室布告の張り紙',
-    source: '広場の掲示板',
-    summary: '王宮は「根拠なき風聞と騒擾」を理由に、コーヒーハウスの規制・閉鎖を審議している。',
-    pos: { x: 18, y: 20 },
-  },
-  fact_broadsheet: {
-    id: 'fact_broadsheet',
-    title: '街角の匿名ビラ',
-    source: '広場の掲示板',
-    summary: '今朝波止場を荒らした「偽相場」の黒幕と、煽情的な号外を刷る発行者の思惑が街で囁かれている。',
-    pos: { x: 64, y: 20 },
-  },
-  fact_merchant_fear: {
-    id: 'fact_merchant_fear',
-    title: '商人の焦りと本音',
-    source: '店内・隣席の立ち聞き',
-    summary: '商人は「閉鎖されればオランダとの貿易競争に負ける」と語る一方、今朝の偽相場に仲間が絡む話題になると口を濁した。',
-    pos: { x: 18, y: 60 },
-  },
-  fact_publisher_rumor: {
-    id: 'fact_publisher_rumor',
-    title: '偽相場の出所と号外',
-    source: '店内・隣席の立ち聞き',
-    summary: '発行者は言論の自由を掲げつつ、「今朝の偽相場は昨晩この店の奥から流れた」と囁き、さらに部数稼ぎの号外を狙っている。',
-    pos: { x: 64, y: 60 },
-  },
-  fact_counter_bankrupt: {
-    id: 'fact_counter_bankrupt',
-    title: '波止場の破産と裏の勝者',
-    source: 'カウンター客の立ち聞き',
-    summary: '偽相場のせいで小さな仲買商が破産に追い込まれる一方、競争相手を蹴落として得をした有力商人がいるらしい。',
-    pos: { x: 41, y: 82 },
-  },
+  fact_modern_missing: { id:'fact_modern_missing', title:'消えた日常', source:'現代の街', summary:'現代の街にはカフェも、自由にニュースを語り合う場所もない。人々は集まって考える場所を失っている。' },
+  fact_false_rumor: { id:'fact_false_rumor', title:'波止場の偽相場', source:'テムズ川波止場', summary:'「東インド船が沈んだ」という噂で荷役夫が暴徒化しかけた。噂の出所は誰も知らない。' },
+  fact_cargo_intact: { id:'fact_cargo_intact', title:'無事な積荷と船の記録', source:'波止場の積荷と記録板', summary:'茶葉の木箱は無傷で、船の記録にも沈没の知らせはない。噂と実態が食い違っている。' },
+  fact_king_mission: { id:'fact_king_mission', title:'王からの特別調査', source:'チャールズ2世', summary:'閉鎖令の判断まで5日間。利害の絡む者たちを調べ、最終日に王へ直接進言する役目を任された。' },
+  fact_proclamation: { id:'fact_proclamation', title:'王室布告の張り紙', source:'広場の掲示板', summary:'王宮は「根拠なき風聞と騒擾」を理由に、コーヒーハウスの規制・閉鎖を審議している。' },
+  fact_broadsheet: { id:'fact_broadsheet', title:'街角の匿名ビラ', source:'広場の掲示板', summary:'今朝波止場を荒らした「偽相場」の黒幕と、煽情的な号外を刷る発行者の思惑が街で囁かれている。' },
+  fact_merchant_fear: { id:'fact_merchant_fear', title:'商人の焦りと本音', source:'店内・隣席の立ち聞き', summary:'商人は「閉鎖されればオランダとの貿易競争に負ける」と語る一方、今朝の偽相場に仲間が絡む話題になると口を濁した。' },
+  fact_publisher_rumor: { id:'fact_publisher_rumor', title:'偽相場の出所と号外', source:'店内・隣席の立ち聞き', summary:'発行者は言論の自由を掲げつつ、「今朝の偽相場は昨晩この店の奥から流れた」と囁き、さらに部数稼ぎの号外を狙っている。' },
+  fact_counter_bankrupt: { id:'fact_counter_bankrupt', title:'波止場の破産と裏の勝者', source:'カウンター客の立ち聞き', summary:'偽相場のせいで小さな仲買商が破産に追い込まれる一方、競争相手を蹴落として得をした有力商人がいるらしい。' },
+  fact_security_claim: { id:'fact_security_claim', title:'治安責任者の閉鎖論', source:'ホワイトホール宮殿', summary:'治安責任者は「集会が内戦の火種になる。父王の時代の過ちを繰り返すな」と即刻閉鎖を迫る。' },
+  fact_wife_claim: { id:'fact_wife_claim', title:'妻の訴え', source:'酒場と長屋', summary:'妻は「夫がコーヒーハウスに入り浸り、家庭が壊れた。店を潰してほしい」と訴える。' },
+  fact_publisher_funding: { id:'fact_publisher_funding', title:'路地裏の資金の受け渡し', source:'印刷所の路地裏', summary:'発行者は路地裏で、正体の知れない相手から多額の資金を受け取っていた。' },
+  fact_ledger: { id:'fact_ledger', title:'帳簿と船員の証言', source:'波止場の帳簿', summary:'偽相場で値崩れした積荷を買い叩いたのは、有力商人の仲間だった。ライバル潰しの証拠が揃った。' },
+  fact_husband_job: { id:'fact_husband_job', title:'夫の本当の来店理由', source:'夜のコーヒーハウス', summary:'夫は店で日雇いの仕事と借金の相談先を探していた。入り浸りではなく、生活を維持するための来店だった。' },
+  fact_wife_bargain: { id:'fact_wife_bargain', title:'嘆願書の裏取引', source:'酒場での追及', summary:'妻は生活費の援助と引き換えに、閉鎖を求める嘆願書への署名を持ちかけられていた。' },
+  fact_merchant_confession: { id:'fact_merchant_confession', title:'商人の告白', source:'商人への追及', summary:'商人は仲間の不正の隠蔽を認めた。店が消えればオランダに貿易で負けるという本音も漏らした。' },
+  fact_arrest_list: { id:'fact_arrest_list', title:'逮捕リスト', source:'宮殿・執務室まわり', summary:'治安責任者は議会派有力者の逮捕リストを作っていた。閉鎖論の裏に権力拡大の狙いがある。' },
+  fact_publisher_confront: { id:'fact_publisher_confront', title:'発行者の本音', source:'発行者への追及', summary:'発行者は部数と資金のため、根拠なきスキャンダルと陰謀論を煽っていたことを認めた。' },
+  fact_king_fear: { id:'fact_king_fear', title:'王の恐れと財政', source:'王との中間報告', summary:'王は父王処刑の記憶から集会を恐れる一方、商人の税なしに財政が回らない現実も理解している。' },
+  fact_crisis: { id:'fact_crisis', title:'街の衝突', source:'最後の夜', summary:'市民と衛兵が衝突寸前だった。噂と取り締まりが互いを煽り、街の空気は限界に近い。' },
 };
 
 export const CAUSAL_LINKS = [
-  {
-    id: 'link_coffeehouse_double_face',
-    pair: ['fact_merchant_fear', 'fact_publisher_rumor'],
-    title: '貿易網の陰で流れた偽相場',
-    insight:
-      '商人が「自由な貿易の情報網」として守りたいコーヒーハウスは、同時に昨晩の偽相場が流れた現場でもあった。表向きの大義の陰で、仲間内の不正がかばわれている。',
-  },
-  {
-    id: 'link_proclamation_vs_rumor',
-    pair: ['fact_proclamation', 'fact_broadsheet'],
-    title: '閉鎖の口実と扇動の連鎖',
-    insight:
-      '王室は街の混乱を理由に閉鎖を迫るが、その混乱自体が偽相場の操作と発行者の煽動によって増幅されている。単純な「自由か秩序か」ではない構図が見えてきた。',
-  },
-  {
-    id: 'link_merchant_bankruptcy',
-    pair: ['fact_merchant_fear', 'fact_counter_bankrupt'],
-    title: '競争相手を潰した偽相場',
-    insight:
-      '小商人が破産し大商人が得をしたという波止場の証言と、商人の歯切れの悪さが一致する。自由な商議の場の裏で、情報の独占による蹴落としが起きていた。',
-  },
+  { id:'link_rumor_made', pair:['fact_false_rumor','fact_cargo_intact'], title:'作られた噂', insight:'船は沈んでいない。偽相場は事故ではなく、誰かが意図して流した噂だった。' },
+  { id:'link_coffeehouse_double_face', pair:['fact_merchant_fear','fact_publisher_rumor'], title:'貿易網の陰で流れた偽相場', insight:'商人が守りたい情報網は、同時に昨晩の偽相場が流れた現場でもあった。大義の陰で仲間内の不正がかばわれている。' },
+  { id:'link_proclamation_vs_rumor', pair:['fact_proclamation','fact_broadsheet'], title:'閉鎖の口実と扇動の連鎖', insight:'王室は混乱を理由に閉鎖を迫るが、その混乱自体が偽相場の操作と煽動で増幅されている。' },
+  { id:'link_merchant_bankruptcy', pair:['fact_merchant_fear','fact_counter_bankrupt'], title:'競争相手を潰した偽相場', insight:'小商人が破産し大商人が得をしたという証言と、商人の歯切れの悪さが一致する。' },
+  { id:'link_ledger_proof', pair:['fact_ledger','fact_counter_bankrupt'], title:'ライバル潰しの証拠', insight:'帳簿と証言が、破産の裏で得をした者の正体を裏付けた。商人を追及できる。' },
+  { id:'link_funding_broadsheet', pair:['fact_publisher_funding','fact_broadsheet'], title:'煽動への資金', insight:'匿名ビラと号外の煽動には、裏で資金が流れていた。発行者を追及できる。' },
+  { id:'link_funding_arrest', pair:['fact_publisher_funding','fact_arrest_list'], title:'資金と逮捕リスト', insight:'発行者への資金と、治安責任者の逮捕リスト。混乱を煽る側と取り締まる側が、互いの口実を作り合っている。' },
+  { id:'link_husband_truth', pair:['fact_husband_job','fact_wife_claim'], title:'訴えと実態の食い違い', insight:'「入り浸って家庭が壊れた」という訴えと、仕事を探す夫の実態が食い違う。妻を追及できる。' },
+  { id:'link_petition_plot', pair:['fact_wife_bargain','fact_security_claim'], title:'嘆願書の仕掛け', insight:'生活費と引き換えの嘆願書は、閉鎖論を後押しするために仕掛けられたものだった。' },
+  { id:'link_security_ambition', pair:['fact_security_claim','fact_arrest_list'], title:'治安の名を借りた権力', insight:'「内戦防止」の主張の裏で、政敵の逮捕リストが用意されていた。' },
+  { id:'link_king_balance', pair:['fact_king_fear','fact_merchant_fear'], title:'王の板挟み', insight:'集会への恐怖と、商人の税への依存。王の判断は、恐怖と財政の板挟みの中で揺れている。' },
 ];
 
 export class NotebookSystem {
@@ -197,6 +172,7 @@ export class NotebookSystem {
       connectionCount: this.connectedIds.length,
       glowPairCount: this.getAvailableGlowPairs().length,
       phase1Complete: this.collectedIds.length >= 4 && this.connectedIds.length >= 1,
+      persuasion: this.connectedIds.length >= 4 ? 'strong' : (this.connectedIds.length >= 2 ? 'medium' : 'weak'),
     };
   }
 
@@ -226,9 +202,9 @@ export class NotebookSystem {
     }
 
     if (this.goalBannerEl) {
-      if (summary.phase1Complete) {
+      if (summary.connectionCount >= 1) {
         this.goalBannerEl.textContent =
-          '十分な手がかりと因果がつながった（1675年ロンドンの調査をこのまま続けることもできる）';
+          '因果がつながってきた。結んだ線が多いほど、最終日の進言に説得力が増す。';
         this.goalBannerEl.style.display = 'block';
       } else {
         this.goalBannerEl.style.display = 'none';
@@ -257,8 +233,6 @@ export class NotebookSystem {
           );
           if (isConnected) card.classList.add('connected');
 
-          card.style.left = `${fact.pos.x}%`;
-          card.style.top = `${fact.pos.y}%`;
           card.innerHTML = `
             <div class="fact-source">${fact.source}</div>
             <div class="fact-title">${fact.title}</div>
@@ -270,26 +244,7 @@ export class NotebookSystem {
       }
     }
 
-    // Draw SVG lines between connected cards
-    if (this.svgEl) {
-      this.svgEl.innerHTML = '';
-      for (const linkId of this.connectedIds) {
-        const link = CAUSAL_LINKS.find((l) => l.id === linkId);
-        if (!link) continue;
-        const a = FACT_CATALOG[link.pair[0]];
-        const b = FACT_CATALOG[link.pair[1]];
-        if (!a || !b) continue;
-        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-        line.setAttribute('x1', `${a.pos.x + 11}%`);
-        line.setAttribute('y1', `${a.pos.y + 8}%`);
-        line.setAttribute('x2', `${b.pos.x + 11}%`);
-        line.setAttribute('y2', `${b.pos.y + 8}%`);
-        line.setAttribute('stroke', '#8c2d19');
-        line.setAttribute('stroke-width', '3');
-        line.setAttribute('stroke-dasharray', '6 3');
-        this.svgEl.appendChild(line);
-      }
-    }
+    if (this.svgEl) this.svgEl.innerHTML = '';
 
     if (this.insightsEl) {
       this.insightsEl.innerHTML = '';

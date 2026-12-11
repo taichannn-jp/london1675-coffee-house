@@ -109,6 +109,30 @@ const ROUTES = [
     { x: -4, z: 64 },
     { x: -5, z: 36 },
   ],
+  // Print alley loop
+  [
+    { x: -62, z: 14 }, { x: -58, z: 2 }, { x: -62, z: -4 }, { x: -66, z: 6 },
+  ],
+  // Wharf & market loop
+  [
+    { x: -6, z: 78 }, { x: 6, z: 84 }, { x: 2, z: 94 }, { x: -10, z: 88 },
+  ],
+  // Palace forecourt loop
+  [
+    { x: 54, z: -2 }, { x: 64, z: 2 }, { x: 74, z: -2 }, { x: 64, z: -7 },
+  ],
+  // Tavern & tenements loop
+  [
+    { x: -58, z: -46 }, { x: -52, z: -54 }, { x: -58, z: -59 }, { x: -64, z: -52 },
+  ],
+  // Coffee <-> print street
+  [
+    { x: -8, z: 6 }, { x: -32, z: 7 }, { x: -54, z: 6 }, { x: -30, z: 4 },
+  ],
+  // Coffee <-> palace street
+  [
+    { x: 10, z: -6 }, { x: 34, z: -5 }, { x: 52, z: -6 }, { x: 30, z: -8 },
+  ],
 ];
 
 export const BUBBLE_RADIUS = 40.0;
@@ -134,7 +158,7 @@ export class NPCSystem {
     this.heroNPCs = this._createHeroNPCs();
 
     // Background 24 London citizens managed by 40m vision bubble
-    this.citizens = this._initCitizenRecords(24);
+    this.citizens = this._initCitizenRecords(40);
     this.meshPool = [];
   }
 
