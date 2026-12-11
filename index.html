@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="icon" href="data:,">
+  <title>1675年ロンドン — コーヒーハウス閉鎖令</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/build/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #1c232b;
+      color: #f4ebd8;
+      font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+    }
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Loading Overlay */
+    #loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, #2a333d 0%, #151a20 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 90;
+      transition: opacity 0.45s ease;
+    }
+    #loading-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .loading-title {
+      font-size: 22px;
+      letter-spacing: 0.14em;
+      color: #f3dfb8;
+      margin-bottom: 10px;
+    }
+    .loading-sub {
+      font-size: 13px;
+      color: #aeb9c4;
+    }
+
+    /* Subtle Opening Cue (top-left, auto-fades, never blocks center) */
+    #opening-cue {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      max-width: 390px;
+      background: rgba(20, 24, 28, 0.72);
+      border-left: 3px solid #d99b43;
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      line-height: 1.55;
+      color: #f2e8d5;
+      pointer-events: none;
+      transition: opacity 1.2s ease;
+      z-index: 15;
+    }
+    #opening-cue.faded {
+      opacity: 0;
+    }
+    .controls-hint {
+      margin-top: 5px;
+      font-size: 11px;
+      color: #c5bba7;
+    }
+
+    /* Contextual Prompt Pill */
+    #context-prompt {
+      position: fixed;
+      left: 50%;
+      bottom: 92px;
+      transform: translateX(-50%) translateY(8px);
+      background: rgba(26, 20, 14, 0.88);
+      border: 1px solid #d6a24b;
+      color: #fae6be;
+      padding: 9px 18px;
+      border-radius: 22px;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 20;
+      cursor: pointer;
+    }
+    #context-prompt.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Subtitle / Eavesdrop Dialogue Bar */
+    #subtitle-box {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      transform: translateX(-50%);
+      width: min(680px, 88vw);
+      background: rgba(18, 16, 14, 0.86);
+      border: 1px solid rgba(214, 162, 75, 0.45);
+      border-radius: 8px;
+      padding: 11px 18px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+      z-index: 18;
+    }
+    #subtitle-box.visible {
+      opacity: 1;
+    }
+    #subtitle-speaker {
+      font-size: 12px;
+      font-weight: bold;
+      color: #e6b45c;
+      margin-bottom: 3px;
+    }
+    #subtitle-text {
+      font-size: 15px;
+      line-height: 1.5;
+      color: #f7efe0;
+    }
+
+    /* Toast Notification */
+    #toast-box {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(34, 24, 15, 0.92);
+      border: 1px solid #dfb056;
+      color: #fce9c2;
+      padding: 8px 18px;
+      border-radius: 20px;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 30;
+    }
+    #toast-box.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Notebook Toggle Button (bottom-right, compact) */
+    #notebook-toggle-btn {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #2b1f14;
+      border: 1.5px solid #c99749;
+      color: #f5e5c6;
+      padding: 10px 16px;
+      border-radius: 26px;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+      z-index: 25;
+    }
+    #notebook-toggle-btn:hover {
+      background: #3b2a1b;
+    }
+    #notebook-badge {
+      background: #4e3924;
+      color: #f8e4bc;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 12px;
+    }
+    #notebook-badge.has-glow {
+      background: #b87c1e;
+      color: #fff8e6;
+      animation: badgePulse 1.4s infinite;
+    }
+    @keyframes badgePulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(235, 178, 66, 0.7); }
+      50% { box-shadow: 0 0 0 6px rgba(235, 178, 66, 0); }
+    }
+
+    /* Notice Board Close-up Overlay */
+    #notice-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(12, 14, 17, 0.68);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 45;
+      padding: 20px;
+    }
+    #notice-overlay.open {
+      display: flex;
+    }
+    .notice-modal {
+      background: #2e2116;
+      border: 2px solid #967142;
+      border-radius: 10px;
+      max-width: 780px;
+      width: 100%;
+      padding: 20px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
+    }
+    .notice-modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .notice-modal-head h2 {
+      margin: 0;
+      font-size: 17px;
+      color: #f3dfb8;
+    }
+    #notice-overlay-body {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .notice-sheet {
+      background: #e7dac0;
+      color: #241b13;
+      padding: 16px;
+      border-radius: 4px;
+      border: 3px double #735737;
+      line-height: 1.6;
+      font-size: 14px;
+    }
+    .notice-sheet.flyer {
+      background: #dfd0b1;
+      border-style: solid;
+      border-color: #54412d;
+    }
+    .notice-sheet h3 {
+      margin: 0 0 10px 0;
+      font-size: 16px;
+      border-bottom: 1px solid #8a704f;
+      padding-bottom: 6px;
+    }
+    .notice-sheet p {
+      margin: 6px 0;
+    }
+
+    /* Notebook Overlay */
+    #notebook-panel {
+      position: fixed;
+      inset: 0;
+      background: rgba(12, 13, 16, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 18px;
+    }
+    #notebook-panel.open {
+      display: flex;
+    }
+    .notebook-book {
+      width: min(920px, 96vw);
+      height: min(620px, 90vh);
+      background: linear-gradient(135deg, #eadcc2 0%, #dfd0b2 100%);
+      color: #271d14;
+      border: 6px solid #4a331d;
+      border-radius: 10px;
+      box-shadow: 0 22px 52px rgba(0, 0, 0, 0.7);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .notebook-header {
+      background: #3d2a18;
+      color: #f5e6c8;
+      padding: 12px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .notebook-header h2 {
+      margin: 0;
+      font-size: 17px;
+      letter-spacing: 0.06em;
+    }
+    .close-btn {
+      background: #614326;
+      color: #f7ead1;
+      border: 1px solid #b58d52;
+      padding: 5px 12px;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    #notebook-hint {
+      background: rgba(140, 96, 40, 0.14);
+      padding: 8px 16px;
+      font-size: 13px;
+      color: #4d351d;
+      border-bottom: 1px solid rgba(90, 62, 32, 0.25);
+    }
+    #notebook-goal-banner {
+      display: none;
+      background: #315938;
+      color: #effae9;
+      padding: 7px 16px;
+      font-size: 13px;
+      font-weight: bold;
+    }
+    .notebook-body {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      overflow: hidden;
+    }
+    .notebook-board {
+      position: relative;
+      border-right: 1px dashed rgba(90, 62, 32, 0.35);
+      overflow: auto;
+      min-height: 320px;
+    }
+    #notebook-lines {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    #notebook-cards {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 360px;
+    }
+    .notebook-empty {
+      padding: 40px 26px;
+      font-size: 14px;
+      line-height: 1.7;
+      color: #5e4933;
+    }
+    .fact-card {
+      position: absolute;
+      width: 33%;
+      min-width: 145px;
+      text-align: left;
+      background: #f6ecd7;
+      border: 1.5px solid #8a6e4b;
+      border-radius: 6px;
+      padding: 8px 10px;
+      cursor: pointer;
+      color: #241b13;
+      box-shadow: 2px 3px 8px rgba(0, 0, 0, 0.16);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .fact-card:hover {
+      transform: translateY(-2px);
+    }
+    .fact-card.glowing {
+      border-color: #d48b17;
+      box-shadow: 0 0 14px rgba(235, 165, 36, 0.78);
+      animation: cardGlow 1.5s infinite;
+    }
+    @keyframes cardGlow {
+      0%, 100% { box-shadow: 0 0 8px rgba(235, 165, 36, 0.55); }
+      50% { box-shadow: 0 0 18px rgba(235, 165, 36, 0.95); }
+    }
+    .fact-card.selected {
+      border-color: #9e2414;
+      background: #fff4dd;
+      transform: scale(1.03);
+    }
+    .fact-card.connected {
+      border-left: 4px solid #8c2d19;
+    }
+    .fact-source {
+      font-size: 10px;
+      color: #7b5d3c;
+      margin-bottom: 2px;
+    }
+    .fact-title {
+      font-size: 13px;
+      font-weight: bold;
+      margin-bottom: 3px;
+    }
+    .fact-body {
+      font-size: 11px;
+      line-height: 1.45;
+      color: #3f3021;
+    }
+    .notebook-sidebar {
+      padding: 14px 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      background: rgba(255, 250, 238, 0.35);
+    }
+    .notebook-sidebar h3 {
+      margin: 0;
+      font-size: 14px;
+      border-bottom: 1px solid rgba(90, 62, 32, 0.25);
+      padding-bottom: 5px;
+    }
+    #notebook-margin {
+      font-size: 12px;
+      line-height: 1.55;
+      color: #4f3a25;
+      background: rgba(130, 96, 52, 0.1);
+      padding: 9px 11px;
+      border-radius: 5px;
+    }
+    .insight-card {
+      background: #f9f1de;
+      border-left: 4px solid #8c2d19;
+      padding: 9px 11px;
+      border-radius: 4px;
+      margin-bottom: 8px;
+    }
+    .insight-title {
+      font-size: 13px;
+      font-weight: bold;
+      color: #6f1f10;
+      margin-bottom: 4px;
+    }
+    .insight-body {
+      font-size: 12px;
+      line-height: 1.5;
+      color: #2f2318;
+    }
+
+    /* Mobile Virtual Joystick (hidden on wide desktop unless touch) */
+    #touch-joystick {
+      display: none;
+      position: fixed;
+      left: 20px;
+      bottom: 22px;
+      width: 104px;
+      height: 104px;
+      border-radius: 50%;
+      background: rgba(20, 24, 28, 0.45);
+      border: 1.5px solid rgba(226, 185, 114, 0.5);
+      align-items: center;
+      justify-content: center;
+      z-index: 24;
+      touch-action: none;
+    }
+    #touch-joystick-knob {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: rgba(235, 193, 120, 0.78);
+    }
+    @media (hover: none) and (pointer: coarse), (max-width: 760px) {
+      #touch-joystick { display: flex; }
+      .notebook-body { grid-template-columns: 1fr; }
+      .fact-card { width: 42%; }
+    }
+
+    /* QA Debug Panel (hidden unless ?debug=1) */
+    #qa-debug-panel {
+      display: none;
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      width: 280px;
+      background: rgba(12, 16, 20, 0.88);
+      border: 1px solid #5380a8;
+      border-radius: 6px;
+      padding: 9px;
+      font-family: monospace;
+      font-size: 11px;
+      color: #d6e9f8;
+      z-index: 60;
+    }
+    .qa-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-bottom: 6px;
+    }
+    .qa-btns button {
+      background: #24384c;
+      color: #e6f2ff;
+      border: 1px solid #4e7ca8;
+      border-radius: 4px;
+      padding: 3px 6px;
+      font-size: 10px;
+      cursor: pointer;
+    }
+    #qa-readout {
+      white-space: pre-wrap;
+      line-height: 1.4;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="loading-overlay">
+    <div class="loading-title">1675年12月 ロンドン</div>
+    <div class="loading-sub">石畳の街区を読み込んでいます…</div>
+  </div>
+
+  <div id="opening-cue">
+    1675年12月 ロンドン。広場の張り紙を覗いたり、灯りの漏れるコーヒーハウスへ入って人々の話に耳を傾けてみよう。
+    <div class="controls-hint">移動：WASD / 矢印キー　視点：ドラッグ　調べる：E　手帳：N</div>
+  </div>
+
+  <div id="toast-box"></div>
+  <button id="context-prompt" type="button"></button>
+
+  <div id="subtitle-box">
+    <div id="subtitle-speaker"></div>
+    <div id="subtitle-text"></div>
+  </div>
+
+  <button id="notebook-toggle-btn" type="button">
+    <span>手帳</span>
+    <span id="notebook-badge">0/5</span>
+  </button>
+
+  <div id="touch-joystick"><div id="touch-joystick-knob"></div></div>
+
+  <!-- Notice Board Inspection Modal -->
+  <div id="notice-overlay">
+    <div class="notice-modal">
+      <div class="notice-modal-head">
+        <h2>広場の掲示板 — 張り紙を覗き込む</h2>
+        <button id="notice-close-btn" class="close-btn" type="button">離れる [E / Esc]</button>
+      </div>
+      <div id="notice-overlay-body"></div>
+    </div>
+  </div>
+
+  <!-- Investigation Notebook Overlay -->
+  <div id="notebook-panel">
+    <div class="notebook-book">
+      <div class="notebook-header">
+        <h2>調査手帳 — 1675年 ロンドン</h2>
+        <button id="notebook-close-btn" class="close-btn" type="button">閉じる [N / Esc]</button>
+      </div>
+      <div id="notebook-hint"></div>
+      <div id="notebook-goal-banner"></div>
+      <div class="notebook-body">
+        <div class="notebook-board">
+          <svg id="notebook-lines"></svg>
+          <div id="notebook-cards"></div>
+        </div>
+        <div class="notebook-sidebar">
+          <h3>街の見聞</h3>
+          <div id="notebook-margin"></div>
+          <h3>つながった因果</h3>
+          <div id="notebook-insights"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- QA Debug Panel (?debug=1 only) -->
+  <div id="qa-debug-panel">
+    <div class="qa-btns">
+      <button type="button" data-preset="init">初期値</button>
+      <button type="button" data-preset="low">低緊張</button>
+      <button type="button" data-preset="mid">中緊張</button>
+      <button type="button" data-preset="high">高緊張</button>
+      <button type="button" id="qa-step-btn">+1ステップ</button>
+    </div>
+    <pre id="qa-readout"></pre>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

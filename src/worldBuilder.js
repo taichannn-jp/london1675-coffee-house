@@ -1,0 +1,560 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+/**
+ * 1675 London Phase 1 — World Builder
+ *
+ * - Loads Blender-generated GLBs from ./assets/*.glb
+ * - Extracts LOD0 (0-25m), LOD1 (25-80m), LOD2 (80m+) hierarchies
+ * - Builds GPU InstancedMesh LOD pools for shared props (window_frame, chimney, crate, barrel, carriage, street_lamp, townhouse_row)
+ * - Registers crisp 2D AABB colliders for walls (with open doorway), furniture, props, and block perimeter
+ * - Dynamically renders stats-reactive parchment CanvasTextures onto NoticeParchment / BroadsheetParchment
+ */
+
+export const LOD_DIST_MID = 25;
+export const LOD_DIST_FAR = 80;
+
+export class InstancedLODGroup {
+  constructor(name, lodNodes, parentGroup) {
+    this.name = name;
+    this.instances = []; // { position: THREE.Vector3, matrix: THREE.Matrix4 }
+    this.lodBatches = { LOD0: [], LOD1: [], LOD2: [] };
+    this.group = new THREE.Group();
+    this.group.name = `Instanced_${name}`;
+    parentGroup.add(this.group);
+
+    for (const lodKey of ['LOD0', 'LOD1', 'LOD2']) {
+      const src = lodNodes[lodKey];
+      if (!src) continue;
+      src.updateMatrixWorld(true);
+      src.traverse((child) => {
+        if (child.isMesh && child.geometry) {
+          // Ensure material array or single material works with InstancedMesh
+          const geo = child.geometry.clone();
+          geo.applyMatrix4(child.matrixWorld);
+          const mat = child.material;
+          const im = new THREE.InstancedMesh(geo, mat, 64);
+          im.count = 0;
+          im.castShadow = lodKey === 'LOD0';
+          im.receiveShadow = lodKey !== 'LOD2';
+          im.frustumCulled = false; // managed per-instance via distance/frustum
+          this.group.add(im);
+          this.lodBatches[lodKey].push(im);
+        }
+      });
+    }
+  }
+
+  addInstance(position, rotationY = 0, scale = 1, rotX = 0, rotZ = 0) {
+    const pos = new THREE.Vector3(position[0], position[1], position[2]);
+    const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(rotX, rotationY, rotZ));
+    const scl = typeof scale === 'number' ? new THREE.Vector3(scale, scale, scale) : new THREE.Vector3(...scale);
+    const matrix = new THREE.Matrix4().compose(pos, quat, scl);
+    this.instances.push({ position: pos, matrix });
+  }
+
+  finalizeCapacity() {
+    const maxN = Math.max(1, this.instances.length);
+    for (const lodKey of ['LOD0', 'LOD1', 'LOD2']) {
+      for (let i = 0; i < this.lodBatches[lodKey].length; i++) {
+        const old = this.lodBatches[lodKey][i];
+        if (old.instanceMatrix.count < maxN) {
+          const replacement = new THREE.InstancedMesh(old.geometry, old.material, maxN);
+          replacement.castShadow = old.castShadow;
+          replacement.receiveShadow = old.receiveShadow;
+          replacement.frustumCulled = false;
+          replacement.count = 0;
+          this.group.remove(old);
+          this.group.add(replacement);
+          this.lodBatches[lodKey][i] = replacement;
+        }
+      }
+    }
+  }
+
+  update(cameraPos, frustum = null) {
+    const counts = { LOD0: 0, LOD1: 0, LOD2: 0, culled: 0, bandLOD0: 0, bandLOD1: 0, bandLOD2: 0 };
+    const lists = { LOD0: [], LOD1: [], LOD2: [] };
+
+    for (let i = 0; i < this.instances.length; i++) {
+      const inst = this.instances[i];
+      const dist = cameraPos.distanceTo(inst.position);
+      if (dist < LOD_DIST_MID) counts.bandLOD0 += 1;
+      else if (dist < LOD_DIST_FAR) counts.bandLOD1 += 1;
+      else counts.bandLOD2 += 1;
+      if (frustum && dist > 12) {
+        // Quick sphere check (~6m radius covers largest townhouse/carriage)
+        _tmpSphere.center.copy(inst.position);
+        _tmpSphere.radius = 8.0;
+        if (!frustum.intersectsSphere(_tmpSphere)) {
+          counts.culled += 1;
+          continue;
+        }
+      }
+      if (dist < LOD_DIST_MID) {
+        lists.LOD0.push(inst.matrix);
+      } else if (dist < LOD_DIST_FAR) {
+        lists.LOD1.push(inst.matrix);
+      } else {
+        lists.LOD2.push(inst.matrix);
+      }
+    }
+
+    for (const lodKey of ['LOD0', 'LOD1', 'LOD2']) {
+      const mats = lists[lodKey];
+      counts[lodKey] = mats.length;
+      for (const im of this.lodBatches[lodKey]) {
+        im.count = mats.length;
+        for (let j = 0; j < mats.length; j++) {
+          im.setMatrixAt(j, mats[j]);
+        }
+        im.instanceMatrix.needsUpdate = true;
+      }
+    }
+    return counts;
+  }
+}
+
+const _tmpSphere = new THREE.Sphere();
+
+export function splitLODNodes(gltfScene, prefix) {
+  const lods = { LOD0: null, LOD1: null, LOD2: null };
+  for (const child of [...gltfScene.children]) {
+    if (child.name.includes('LOD0')) lods.LOD0 = child;
+    else if (child.name.includes('LOD1')) lods.LOD1 = child;
+    else if (child.name.includes('LOD2')) lods.LOD2 = child;
+  }
+  // Reset transforms on extracted LOD roots
+  for (const k of ['LOD0', 'LOD1', 'LOD2']) {
+    if (lods[k]) {
+      lods[k].position.set(0, 0, 0);
+      lods[k].updateMatrixWorld(true);
+    }
+  }
+  return lods;
+}
+
+export function createThreeLOD(lods, name) {
+  const lod = new THREE.LOD();
+  lod.name = name;
+  if (lods.LOD0) {
+    const g0 = lods.LOD0.clone(true);
+    g0.traverse((c) => {
+      if (c.isMesh) {
+        c.castShadow = true;
+        c.receiveShadow = true;
+      }
+    });
+    lod.addLevel(g0, 0);
+  }
+  if (lods.LOD1) {
+    const g1 = lods.LOD1.clone(true);
+    g1.traverse((c) => {
+      if (c.isMesh) {
+        c.castShadow = false;
+        c.receiveShadow = true;
+      }
+    });
+    lod.addLevel(g1, LOD_DIST_MID);
+  }
+  if (lods.LOD2) {
+    const g2 = lods.LOD2.clone(true);
+    g2.traverse((c) => {
+      if (c.isMesh) {
+        c.castShadow = false;
+        c.receiveShadow = false;
+      }
+    });
+    lod.addLevel(g2, LOD_DIST_FAR);
+  }
+  return lod;
+}
+
+export class NoticeBoardRenderer {
+  constructor() {
+    this.royalCanvas = document.createElement('canvas');
+    this.royalCanvas.width = 512;
+    this.royalCanvas.height = 512;
+    this.royalTex = new THREE.CanvasTexture(this.royalCanvas);
+    this.royalTex.colorSpace = THREE.SRGBColorSpace;
+
+    this.flyerCanvas = document.createElement('canvas');
+    this.flyerCanvas.width = 512;
+    this.flyerCanvas.height = 512;
+    this.flyerTex = new THREE.CanvasTexture(this.flyerCanvas);
+    this.flyerTex.colorSpace = THREE.SRGBColorSpace;
+  }
+
+  updateFromStats(noticeContent) {
+    this._drawSheet(
+      this.royalCanvas,
+      noticeContent.royalTitle,
+      noticeContent.royalLines,
+      noticeContent.alertBand,
+      true
+    );
+    this.royalTex.needsUpdate = true;
+
+    this._drawSheet(
+      this.flyerCanvas,
+      noticeContent.flyerTitle,
+      noticeContent.flyerLines,
+      noticeContent.rumorBand,
+      false
+    );
+    this.flyerTex.needsUpdate = true;
+  }
+
+  _drawSheet(canvas, title, lines, band, isRoyal) {
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+
+    // Parchment tone varies slightly with tension band
+    ctx.fillStyle = isRoyal ? '#e5d8b8' : (band === 'high' ? '#d8c2a0' : '#dfd2b5');
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle paper grain & weathered edge
+    ctx.strokeStyle = band === 'high' ? '#7a2515' : '#6e583b';
+    ctx.lineWidth = isRoyal ? 14 : 8;
+    ctx.strokeRect(14, 14, W - 28, H - 28);
+
+    // Royal crest / seal or flyer stamp
+    ctx.fillStyle = isRoyal ? '#8c2218' : '#2a221c';
+    ctx.beginPath();
+    ctx.arc(W * 0.5, 76, isRoyal ? 26 : 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f3e7ca';
+    ctx.font = 'bold 20px serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(isRoyal ? 'CR' : '!', W * 0.5, 83);
+
+    // Title
+    ctx.fillStyle = isRoyal && band === 'high' ? '#8c1912' : '#241a12';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.fillText(title, W * 0.5, 145);
+
+    // Divider
+    ctx.strokeStyle = '#6b5539';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(48, 165);
+    ctx.lineTo(W - 48, 165);
+    ctx.stroke();
+
+    // Wrapped lines
+    ctx.textAlign = 'left';
+    ctx.font = '22px sans-serif';
+    ctx.fillStyle = '#2d2219';
+    let y = 212;
+    for (const line of lines) {
+      const wrapped = this._wrapChars(line, 18);
+      for (const seg of wrapped) {
+        ctx.fillText(seg, 44, y);
+        y += 34;
+      }
+      y += 10;
+    }
+
+    if (band === 'high') {
+      ctx.save();
+      ctx.translate(W * 0.72, H * 0.84);
+      ctx.rotate(-0.22);
+      ctx.strokeStyle = '#9b1c14';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(-72, -24, 144, 48);
+      ctx.fillStyle = '#9b1c14';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(isRoyal ? '厳戒令' : '騒乱警戒', 0, 9);
+      ctx.restore();
+    }
+  }
+
+  _wrapChars(text, maxChars) {
+    const out = [];
+    for (let i = 0; i < text.length; i += maxChars) {
+      out.push(text.slice(i, i + maxChars));
+    }
+    return out;
+  }
+}
+
+export async function loadAndBuildWorld(scene, statsEngine) {
+  const loader = new GLTFLoader();
+  const assetNames = [
+    'coffee_house',
+    'townhouse_row',
+    'cobble_plaza',
+    'table',
+    'chair',
+    'counter',
+    'fireplace',
+    'notice_board',
+    'street_lamp',
+    'window_frame',
+    'chimney',
+    'crate',
+    'barrel',
+    'carriage',
+    'character_protagonist',
+    'character_merchant',
+    'character_publisher',
+    'character_citizen',
+  ];
+
+  const loaded = {};
+  await Promise.all(
+    assetNames.map(async (name) => {
+      const gltf = await loader.loadAsync(`./assets/${name}.glb`);
+      loaded[name] = splitLODNodes(gltf.scene, name);
+    })
+  );
+
+  // Enhance cobble_wet material for wet puddle reflections
+  const cobbleLods = loaded.cobble_plaza;
+  for (const k of ['LOD0', 'LOD1']) {
+    if (!cobbleLods[k]) continue;
+    cobbleLods[k].traverse((c) => {
+      if (c.isMesh) {
+        const mats = Array.isArray(c.material) ? c.material : [c.material];
+        for (const m of mats) {
+          if (m && m.name && m.name.includes('CobbleWet')) {
+            m.envMapIntensity = 1.45;
+            m.needsUpdate = true;
+          }
+        }
+      }
+    });
+  }
+
+  // Dynamic canvas textures for notice board
+  const noticeRenderer = new NoticeBoardRenderer();
+  noticeRenderer.updateFromStats(statsEngine.getNoticeContent());
+  for (const k of ['LOD0', 'LOD1', 'LOD2']) {
+    if (!loaded.notice_board[k]) continue;
+    loaded.notice_board[k].traverse((c) => {
+      if (c.isMesh) {
+        const mats = Array.isArray(c.material) ? c.material : [c.material];
+        for (const m of mats) {
+          if (!m) continue;
+          if (m.name === 'NoticeParchment') {
+            m.map = noticeRenderer.royalTex;
+            m.color.setHex(0xffffff);
+            m.needsUpdate = true;
+          } else if (m.name === 'BroadsheetParchment') {
+            m.map = noticeRenderer.flyerTex;
+            m.color.setHex(0xffffff);
+            m.needsUpdate = true;
+          }
+        }
+      }
+    });
+  }
+
+  const worldGroup = new THREE.Group();
+  worldGroup.name = 'WorldPhase1';
+  scene.add(worldGroup);
+
+  const uniqueLODs = [];
+  const placeUnique = (assetName, pos, rotY = 0) => {
+    const lodObj = createThreeLOD(loaded[assetName], assetName);
+    lodObj.position.set(pos[0], pos[1], pos[2]);
+    lodObj.rotation.y = rotY;
+    worldGroup.add(lodObj);
+    uniqueLODs.push(lodObj);
+    return lodObj;
+  };
+
+  // 1. Cobblestone plaza & London street corridor
+  placeUnique('cobble_plaza', [0, 0, -12], 0);
+
+  // 2. Coffee house centered at (0, 0, -6): front wall at z = -1, doorway x: -1.4..+1.4
+  placeUnique('coffee_house', [0, 0, -6], 0);
+
+  // 3. Interior hero furnishings
+  // Fireplace against back-left interior wall (z = -10.3)
+  placeUnique('fireplace', [-3.8, 0, -10.25], 0);
+  // Serving counter back-right interior (z = -8.6)
+  placeUnique('counter', [3.6, 0, -8.8], 0);
+
+  // Hero conversation table (Merchant + Publisher + Empty seat for player)
+  placeUnique('table', [-2.2, 0, -5.2], 0);
+  placeUnique('chair', [-3.4, 0, -5.2], Math.PI / 2); // Merchant seat (facing +X)
+  placeUnique('chair', [-2.2, 0, -6.2], 0);           // Publisher seat (facing +Z)
+  placeUnique('chair', [-1.0, 0, -5.2], -Math.PI / 2); // Empty player eavesdrop chair!
+
+  // Additional interior tables & chairs
+  placeUnique('table', [3.6, 0, -4.4], Math.PI / 2);
+  placeUnique('chair', [4.5, 0, -4.4], -Math.PI / 2);
+  placeUnique('chair', [2.7, 0, -4.4], Math.PI / 2);
+
+  placeUnique('table', [0.2, 0, -8.4], 0);
+  placeUnique('chair', [-0.9, 0, -8.4], Math.PI / 2);
+
+  // 4. Notice board in the square
+  const noticePos = [5.4, 0, 7.6];
+  placeUnique('notice_board', noticePos, -0.45);
+
+  // 5. Instanced Shared Props across 3 LOD ranges (0-25m, 25-80m, 80m+)
+  const instGroups = {
+    window_frame: new InstancedLODGroup('window_frame', loaded.window_frame, worldGroup),
+    chimney: new InstancedLODGroup('chimney', loaded.chimney, worldGroup),
+    crate: new InstancedLODGroup('crate', loaded.crate, worldGroup),
+    barrel: new InstancedLODGroup('barrel', loaded.barrel, worldGroup),
+    carriage: new InstancedLODGroup('carriage', loaded.carriage, worldGroup),
+    street_lamp: new InstancedLODGroup('street_lamp', loaded.street_lamp, worldGroup),
+    townhouse_row: new InstancedLODGroup('townhouse_row', loaded.townhouse_row, worldGroup),
+  };
+
+  // Window frames on coffee house & side buildings
+  instGroups.window_frame.addInstance([-4.2, 0.98, -1.0], 0);
+  instGroups.window_frame.addInstance([4.2, 0.98, -1.0], 0);
+  instGroups.window_frame.addInstance([-4.8, 4.65, -0.78], 0);
+  instGroups.window_frame.addInstance([-1.6, 4.65, -0.78], 0);
+  instGroups.window_frame.addInstance([1.6, 4.65, -0.78], 0);
+  instGroups.window_frame.addInstance([4.8, 4.65, -0.78], 0);
+  for (const zOff of [3, 11, 19]) {
+    instGroups.window_frame.addInstance([-15.6, 1.1, zOff], Math.PI / 2);
+    instGroups.window_frame.addInstance([15.6, 1.1, zOff], -Math.PI / 2);
+  }
+
+  // Townhouse rows framing left, right, back-sides, and distant avenue (out to z = +92m!)
+  instGroups.townhouse_row.addInstance([-11.2, 0, -6.5], 0);
+  instGroups.townhouse_row.addInstance([11.2, 0, -6.5], 0);
+  for (const zPos of [3.5, 11.5, 19.5]) {
+    instGroups.townhouse_row.addInstance([-19.2, 0, zPos], Math.PI / 2);
+    instGroups.townhouse_row.addInstance([19.2, 0, zPos], -Math.PI / 2);
+  }
+  // Distant London street corridor (28m..92m away from plaza so LOD1 and LOD2 are actively populated!)
+  for (const zPos of [32, 46, 62, 78, 94]) {
+    instGroups.townhouse_row.addInstance([-14.5, 0, zPos], Math.PI / 2);
+    instGroups.townhouse_row.addInstance([14.5, 0, zPos], -Math.PI / 2);
+  }
+
+  // Chimneys on coffee house & surrounding roofs (near, mid, far)
+  instGroups.chimney.addInstance([-3.8, 7.2, -9.8], 0);
+  instGroups.chimney.addInstance([4.6, 7.2, -7.2], 0);
+  instGroups.chimney.addInstance([-11.2, 9.6, -6.5], 0);
+  instGroups.chimney.addInstance([11.2, 9.6, -6.5], 0);
+  for (const zPos of [4, 12, 20, 34, 62, 92]) {
+    instGroups.chimney.addInstance([-18.5, 9.8, zPos], Math.PI / 2);
+    instGroups.chimney.addInstance([18.5, 9.8, zPos], -Math.PI / 2);
+  }
+
+  // Crates in plaza corners & alleyways
+  const crateSpots = [
+    [-8.8, 0, 0.8, 0.2],
+    [-9.8, 0, 1.1, -0.15],
+    [-9.2, 0.85, 0.95, 0.4],
+    [10.2, 0, 2.2, 0.1],
+    [11.2, 0, 2.5, -0.3],
+    [-13.5, 0, 13.5, 0.5],
+    [-13.8, 0, 14.6, 0.1],
+    [12.8, 0, 8.8, -0.2],
+    [-7.5, 0, 34.0, 0.3],
+    [7.8, 0, 62.0, -0.2],
+    [-7.2, 0, 90.0, 0.1],
+  ];
+  for (const [x, y, z, ry] of crateSpots) {
+    instGroups.crate.addInstance([x, y, z], ry);
+  }
+
+  // Barrels near coffee house front, side shopfronts, and street
+  const barrelSpots = [
+    [-6.2, 0, -0.2, 0],
+    [-5.4, 0, -0.1, 0.4],
+    [7.8, 0, 0.3, 0.2],
+    [8.6, 0, 0.6, 0.8],
+    [-12.8, 0, 6.2, 0.1],
+    [-12.6, 0, 7.1, 0.5],
+    [13.4, 0, 15.6, 0.3],
+    [-7.6, 0, 38.0, 0],
+    [7.6, 0, 56.0, 0],
+    [7.4, 0, 88.0, 0],
+  ];
+  for (const [x, y, z, ry] of barrelSpots) {
+    instGroups.barrel.addInstance([x, y, z], ry);
+  }
+
+  // Carriages (1 near square, 3 down the avenue at 35m, 64m, 92m for LOD0/1/2 visibility)
+  instGroups.carriage.addInstance([-11.2, 0, 16.5], 0.28);
+  instGroups.carriage.addInstance([7.5, 0, 36.0], -0.12);
+  instGroups.carriage.addInstance([-6.8, 0, 64.0], 0.08);
+  instGroups.carriage.addInstance([6.2, 0, 92.0], -0.05);
+
+  // Street lamps flanking doorway, notice board, plaza, and distant avenue
+  const lampSpots = [
+    [-2.4, 0, 0.2, 0],
+    [2.4, 0, 0.2, 0],
+    [6.9, 0, 7.4, -0.3],
+    [-11.5, 0, 10.5, 0],
+    [11.5, 0, 11.5, 0],
+    [-9.5, 0, 22.0, 0],
+    [9.5, 0, 22.0, 0],
+    [-9.0, 0, 42.0, 0],
+    [9.0, 0, 58.0, 0],
+    [-9.0, 0, 86.0, 0],
+    [9.0, 0, 94.0, 0],
+  ];
+  for (const [x, y, z, ry] of lampSpots) {
+    instGroups.street_lamp.addInstance([x, y, z], ry);
+  }
+
+  for (const g of Object.values(instGroups)) {
+    g.finalizeCapacity();
+  }
+
+  // 6. 2D AABB Collision Boxes { minX, maxX, minZ, maxZ, label }
+  const colliders = [
+    // Coffee house walls (exterior at x: ±7, z: -11 .. -1, doorway open x: -1.35 .. +1.35 at z=-1)
+    { minX: -7.2, maxX: 7.2, minZ: -11.3, maxZ: -10.7, label: 'coffee_back_wall' },
+    { minX: -7.2, maxX: -6.7, minZ: -11.2, maxZ: -0.8, label: 'coffee_left_wall' },
+    { minX: 6.7, maxX: 7.2, minZ: -11.2, maxZ: -0.8, label: 'coffee_right_wall' },
+    { minX: -7.2, maxX: -1.35, minZ: -1.3, maxZ: -0.7, label: 'coffee_front_left' },
+    { minX: 1.35, maxX: 7.2, minZ: -1.3, maxZ: -0.7, label: 'coffee_front_right' },
+    // Interior furniture colliders
+    { minX: -5.1, maxX: -2.5, minZ: -10.8, maxZ: -9.5, label: 'fireplace' },
+    { minX: 1.4, maxX: 5.8, minZ: -9.3, maxZ: -8.3, label: 'counter' },
+    { minX: -3.25, maxX: -1.15, minZ: -5.75, maxZ: -4.65, label: 'hero_table' },
+    { minX: -3.7, maxX: -3.1, minZ: -5.5, maxZ: -4.9, label: 'merchant_chair' },
+    { minX: -2.5, maxX: -1.9, minZ: -6.5, maxZ: -5.9, label: 'publisher_chair' },
+    { minX: 3.05, maxX: 4.15, minZ: -5.45, maxZ: -3.35, label: 'east_table' },
+    { minX: -0.85, maxX: 1.25, minZ: -8.95, maxZ: -7.85, label: 'back_table' },
+    // Plaza interactive & solid props
+    { minX: 4.3, maxX: 6.5, minZ: 6.9, maxZ: 8.3, label: 'notice_board' },
+    { minX: -10.3, maxX: -8.3, minZ: 0.3, maxZ: 1.6, label: 'crates_nw' },
+    { minX: 9.7, maxX: 11.7, minZ: 1.7, maxZ: 3.0, label: 'crates_ne' },
+    { minX: -6.6, maxX: -5.0, minZ: -0.6, maxZ: 0.3, label: 'barrels_nw' },
+    { minX: 7.4, maxX: 9.0, minZ: -0.1, maxZ: 1.0, label: 'barrels_ne' },
+    { minX: -12.6, maxX: -9.8, minZ: 14.4, maxZ: 18.6, label: 'carriage_plaza' },
+    { minX: -14.3, maxX: -12.9, minZ: 13.0, maxZ: 15.1, label: 'crates_sw' },
+  ];
+
+  // Playable Phase 1 district bounds (allows full interior + cobbled plaza exploration)
+  const worldBounds = {
+    minX: -15.5,
+    maxX: 15.5,
+    minZ: -10.5,
+    maxZ: 21.5,
+  };
+
+  return {
+    loaded,
+    worldGroup,
+    uniqueLODs,
+    instGroups,
+    colliders,
+    worldBounds,
+    noticeRenderer,
+    noticeSpot: new THREE.Vector3(5.0, 0, 8.6),
+    eavesdropSeat: {
+      position: new THREE.Vector3(-1.0, 0, -5.2),
+      lookAt: new THREE.Vector3(-2.6, 1.15, -5.6),
+      rotY: -Math.PI / 2,
+    },
+    counterSpot: {
+      position: new THREE.Vector3(2.2, 0, -7.2),
+    },
+  };
+}

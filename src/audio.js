@@ -1,0 +1,157 @@
+/**
+ * 1675 London — Procedural Web Audio Engine
+ * Zero external audio assets; unlocks cleanly on first user gesture.
+ */
+export class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.ambGain = null;
+    this.ambFilter = null;
+    this.unlocked = false;
+    this.muted = false;
+    this._stepCooldown = 0;
+  }
+
+  unlock() {
+    if (this.unlocked) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!this.ctx) {
+        this.ctx = new AudioCtx();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = 0.28;
+        this.master.connect(this.ctx.destination);
+        this._setupAmbience();
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume();
+      }
+      this.unlocked = true;
+    } catch {
+      // Headless or audio-restricted browser
+    }
+  }
+
+  _setupAmbience() {
+    const sampleRate = this.ctx.sampleRate;
+    const length = sampleRate * 2;
+    const buffer = this.ctx.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.032;
+      b2 = 0.950 * b2 + white * 0.048;
+      data[i] = (b0 + b1 + b2) * 0.25;
+    }
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+
+    this.ambFilter = this.ctx.createBiquadFilter();
+    this.ambFilter.type = 'lowpass';
+    this.ambFilter.frequency.value = 420;
+
+    this.ambGain = this.ctx.createGain();
+    this.ambGain.gain.value = 0.08;
+
+    src.connect(this.ambFilter);
+    this.ambFilter.connect(this.ambGain);
+    this.ambGain.connect(this.master);
+    src.start();
+  }
+
+  setAmbience(indoors, tensionBand = 'low') {
+    if (!this.ctx || !this.ambFilter || !this.ambGain) return;
+    const now = this.ctx.currentTime;
+    const freq = indoors ? 360 : (tensionBand === 'high' ? 680 : 520);
+    const gain = indoors ? 0.11 : 0.07;
+    this.ambFilter.frequency.setTargetAtTime(freq, now, 0.4);
+    this.ambGain.gain.setTargetAtTime(gain, now, 0.4);
+  }
+
+  playFootstep(surface = 'stone') {
+    if (!this.ctx || !this.unlocked || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (now < this._stepCooldown) return;
+    this._stepCooldown = now + 0.32;
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    const baseFreq = surface === 'wood' ? 115 + Math.random() * 25 : 195 + Math.random() * 35;
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(52, now + 0.07);
+
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.085);
+  }
+
+  playPaper() {
+    if (!this.ctx || !this.unlocked || this.muted) return;
+    const now = this.ctx.currentTime;
+    const len = Math.floor(this.ctx.sampleRate * 0.12);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      ch[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1800;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master);
+    src.start(now);
+  }
+
+  playRecord() {
+    if (!this.ctx || !this.unlocked || this.muted) return;
+    const now = this.ctx.currentTime;
+    [523.25, 659.25].forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.07);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.07);
+      gain.gain.linearRampToValueAtTime(0.14, now + idx * 0.07 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.28);
+      osc.connect(gain);
+      gain.connect(this.master);
+      osc.start(now + idx * 0.07);
+      osc.stop(now + idx * 0.07 + 0.30);
+    });
+  }
+
+  playConnect() {
+    if (!this.ctx || !this.unlocked || this.muted) return;
+    const now = this.ctx.currentTime;
+    [440, 554.37, 659.25, 880].forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.055);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.055);
+      gain.gain.linearRampToValueAtTime(0.16, now + idx * 0.055 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.055 + 0.45);
+      osc.connect(gain);
+      gain.connect(this.master);
+      osc.start(now + idx * 0.055);
+      osc.stop(now + idx * 0.055 + 0.48);
+    });
+  }
+}
