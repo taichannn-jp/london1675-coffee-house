@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { buildDistricts } from './districts.js';
 
 /**
  * 1675 London Phase 1 — World Builder
@@ -544,12 +545,19 @@ export async function loadAndBuildWorld(scene, statsEngine) {
     instGroups.street_lamp.addInstance([x, y, z], ry);
   }
 
+  // Phase 2 districts (print alley / wharf / palace / tavern / modern)
+  const districtColliders = [];
+  const districts = buildDistricts({
+    scene, loaded, manager, colliders: districtColliders, instGroups, createThreeLOD,
+  });
+
   for (const g of Object.values(instGroups)) {
     g.finalizeCapacity();
   }
 
   // 6. 2D AABB Collision Boxes { minX, maxX, minZ, maxZ, label }
   const colliders = [
+    ...districtColliders,
     // Coffee house walls (exterior at x: ±7, z: -11 .. -1, doorway open x: -1.35 .. +1.35 at z=-1)
     { minX: -7.2, maxX: 7.2, minZ: -11.3, maxZ: -10.7, label: 'coffee_back_wall' },
     { minX: -7.2, maxX: -6.7, minZ: -11.2, maxZ: -0.8, label: 'coffee_left_wall' },
@@ -576,10 +584,10 @@ export async function loadAndBuildWorld(scene, statsEngine) {
 
   // Playable Phase 1 district bounds (allows full interior + cobbled plaza exploration)
   const worldBounds = {
-    minX: -15.5,
-    maxX: 15.5,
-    minZ: -10.5,
-    maxZ: 21.5,
+    minX: -92,
+    maxX: 92,
+    minZ: -196,
+    maxZ: 112,
   };
 
   return {
@@ -590,6 +598,7 @@ export async function loadAndBuildWorld(scene, statsEngine) {
     colliders,
     worldBounds,
     noticeRenderer,
+    districts,
     noticeSpot: new THREE.Vector3(5.0, 0, 8.6),
     eavesdropSeat: {
       position: new THREE.Vector3(-1.0, 0, -5.2),

@@ -1,0 +1,428 @@
+import * as THREE from 'three';
+import { createThreeLOD, LOD_DIST_MID } from './worldBuilder.js';
+
+/**
+ * 1675 London — Character Animation, Hero Seated NPCs & 40m Vision Bubble NPC System
+ */
+
+export function applyCharacterPose(lodGroup, pose, phase, colorTint = null) {
+  if (!lodGroup) return;
+  // Determine currently visible LOD level (or traverse active level)
+  let target = lodGroup;
+  if (lodGroup.isLOD) {
+    const level = lodGroup.getCurrentLevel ? lodGroup.getCurrentLevel() : 0;
+    target = lodGroup.levels[level]?.object ?? lodGroup.children[0];
+  }
+  if (!target) return;
+
+  target.traverse((node) => {
+    if (!node.name) return;
+    if (node.name.endsWith('_LegL')) {
+      if (pose === 'sit') node.rotation.x = -Math.PI * 0.46;
+      else if (pose === 'walk') node.rotation.x = Math.sin(phase) * 0.55;
+      else node.rotation.x = 0;
+    } else if (node.name.endsWith('_LegR')) {
+      if (pose === 'sit') node.rotation.x = -Math.PI * 0.46;
+      else if (pose === 'walk') node.rotation.x = -Math.sin(phase) * 0.55;
+      else node.rotation.x = 0;
+    } else if (node.name.endsWith('_ArmL')) {
+      if (pose === 'sit') node.rotation.x = -0.45 + Math.sin(phase * 1.4) * 0.14;
+      else if (pose === 'walk') node.rotation.x = -Math.sin(phase) * 0.48;
+      else node.rotation.x = Math.sin(phase * 0.6) * 0.05;
+    } else if (node.name.endsWith('_ArmR')) {
+      if (pose === 'sit') node.rotation.x = -0.55 + Math.cos(phase * 1.8) * 0.20;
+      else if (pose === 'walk') node.rotation.x = Math.sin(phase) * 0.48;
+      else node.rotation.x = -Math.sin(phase * 0.6) * 0.05;
+    } else if (node.name.endsWith('_Head')) {
+      if (pose === 'sit') {
+        node.rotation.y = Math.sin(phase * 0.9) * 0.22;
+        node.rotation.x = Math.sin(phase * 1.7) * 0.06;
+      } else if (pose === 'avoid') {
+        node.rotation.y = 0.35;
+        node.rotation.x = 0.18;
+      } else {
+        node.rotation.y = Math.sin(phase * 0.4) * 0.08;
+        node.rotation.x = 0;
+      }
+    } else if (node.name.endsWith('_Torso') && colorTint !== null) {
+      if (node.isMesh && !node.userData.tinted) {
+        if (Array.isArray(node.material)) {
+          node.material = node.material.map((m, idx) => {
+            if (idx === 0) {
+              const cloned = m.clone();
+              cloned.color.setHex(colorTint);
+              return cloned;
+            }
+            return m;
+          });
+        } else if (node.material) {
+          node.material = node.material.clone();
+          node.material.color.setHex(colorTint);
+        }
+        node.userData.tinted = true;
+      }
+    }
+  });
+}
+
+const OCCUPATIONS = [
+  '荷役夫',
+  '毛織物職人',
+  '仲買商',
+  '書記官',
+  '行商人',
+  '新聞売り',
+  '船員',
+];
+
+const COAT_COLORS = [0x4a3525, 0x2a3b4c, 0x5c2d26, 0x3b452d, 0x4b463d, 0x62452b, 0x2f2a33];
+
+const ROUTES = [
+  // Plaza loop A (near notice board & coffee house front)
+  [
+    { x: -7, z: 4 },
+    { x: 3, z: 6 },
+    { x: 9, z: 12 },
+    { x: -4, z: 16 },
+    { x: -11, z: 9 },
+  ],
+  // Plaza loop B (crossing square)
+  [
+    { x: 11, z: 5 },
+    { x: 5, z: 10 },
+    { x: -6, z: 12 },
+    { x: -9, z: 2 },
+    { x: 3, z: 2.5 },
+  ],
+  // Long avenue route (moves in and out of 40m bubble!)
+  [
+    { x: -4, z: 14 },
+    { x: -3, z: 32 },
+    { x: 4, z: 54 },
+    { x: 3, z: 30 },
+    { x: 2, z: 12 },
+  ],
+  // Far avenue patrol (crosses 40m boundary repeatedly)
+  [
+    { x: 5, z: 22 },
+    { x: 4, z: 48 },
+    { x: -4, z: 64 },
+    { x: -5, z: 36 },
+  ],
+  // Print alley loop
+  [
+    { x: -62, z: 14 }, { x: -58, z: 2 }, { x: -62, z: -4 }, { x: -66, z: 6 },
+  ],
+  // Wharf & market loop
+  [
+    { x: -6, z: 78 }, { x: 6, z: 84 }, { x: 2, z: 94 }, { x: -10, z: 88 },
+  ],
+  // Palace forecourt loop
+  [
+    { x: 54, z: -2 }, { x: 64, z: 2 }, { x: 74, z: -2 }, { x: 64, z: -7 },
+  ],
+  // Tavern & tenements loop
+  [
+    { x: -58, z: -46 }, { x: -52, z: -54 }, { x: -58, z: -59 }, { x: -64, z: -52 },
+  ],
+  // Coffee <-> print street
+  [
+    { x: -8, z: 6 }, { x: -32, z: 7 }, { x: -54, z: 6 }, { x: -30, z: 4 },
+  ],
+  // Coffee <-> palace street
+  [
+    { x: 10, z: -6 }, { x: 34, z: -5 }, { x: 52, z: -6 }, { x: 30, z: -8 },
+  ],
+];
+
+export const BUBBLE_RADIUS = 40.0;
+
+export class NPCSystem {
+  constructor(scene, loadedAssets, statsEngine) {
+    this.scene = scene;
+    this.loadedAssets = loadedAssets;
+    this.statsEngine = statsEngine;
+
+    this.group = new THREE.Group();
+    this.group.name = 'NPCs';
+    scene.add(this.group);
+
+    this.frameCounter = 0;
+    this.spawnCount = 0;
+    this.despawnCount = 0;
+    this.writeBackCount = 0;
+    this.lastRumorText = '';
+    this.lastRumorTime = 0;
+
+    // Hero NPCs inside Coffee House
+    this.heroNPCs = this._createHeroNPCs();
+
+    // Background 24 London citizens managed by 40m vision bubble
+    this.citizens = this._initCitizenRecords(40);
+    this.meshPool = [];
+  }
+
+  _createHeroNPCs() {
+    const merchant = createThreeLOD(this.loadedAssets.character_merchant, 'hero_merchant');
+    merchant.position.set(-3.35, -0.30, -5.2);
+    merchant.rotation.y = Math.PI / 2;
+    this.group.add(merchant);
+
+    const publisher = createThreeLOD(this.loadedAssets.character_publisher, 'hero_publisher');
+    publisher.position.set(-2.2, -0.30, -6.15);
+    publisher.rotation.y = 0;
+    this.group.add(publisher);
+
+    const patron = createThreeLOD(this.loadedAssets.character_citizen, 'hero_counter_patron');
+    patron.position.set(2.3, 0, -7.85);
+    patron.rotation.y = -0.35;
+    this.group.add(patron);
+
+    return [
+      { id: 'merchant', role: '商人', pose: 'sit', mesh: merchant, phase: 0.2 },
+      { id: 'publisher', role: '新聞発行者', pose: 'sit', mesh: publisher, phase: 1.7 },
+      { id: 'patron', role: '常連客', pose: 'idle', mesh: patron, phase: 3.1 },
+    ];
+  }
+
+  _initCitizenRecords(count) {
+    const records = [];
+    for (let i = 0; i < count; i++) {
+      const route = ROUTES[i % ROUTES.length];
+      const wayIdx = i % route.length;
+      const wp = route[wayIdx];
+      const jitterX = ((i * 17) % 5 - 2) * 0.8;
+      const jitterZ = ((i * 23) % 5 - 2) * 0.8;
+      records.push({
+        id: `citizen_${i}`,
+        occupation: OCCUPATIONS[i % OCCUPATIONS.length],
+        clothingColor: COAT_COLORS[i % COAT_COLORS.length],
+        money: 12 + (i * 7) % 65,
+        mood: 0.35 + ((i * 13) % 50) / 100,
+        goal: i % 3 === 0 ? '広場を見回る' : (i % 3 === 1 ? '珈琲店へ向かう' : '波止場の噂を運ぶ'),
+        route,
+        wayIndex: (wayIdx + 1) % route.length,
+        x: wp.x + jitterX,
+        z: wp.z + jitterZ,
+        rotY: 0,
+        speed: 1.25 + (i % 4) * 0.18,
+        phase: i * 1.1,
+        materialized: false,
+        mesh: null,
+        distanceBand: 'outside', // near | mid | far | outside
+        avoiding: false,
+      });
+    }
+    return records;
+  }
+
+  _acquireCitizenMesh(record) {
+    let mesh = this.meshPool.pop();
+    if (!mesh) {
+      mesh = createThreeLOD(this.loadedAssets.character_citizen, 'citizen_npc');
+    }
+    mesh.position.set(record.x, 0, record.z);
+    mesh.rotation.y = record.rotY;
+    mesh.visible = true;
+    this.group.add(mesh);
+    this.spawnCount += 1;
+    return mesh;
+  }
+
+  _releaseCitizenMesh(record) {
+    if (!record.mesh) return;
+    // Write back latest runtime state to persistent background record
+    record.x = record.mesh.position.x;
+    record.z = record.mesh.position.z;
+    record.rotY = record.mesh.rotation.y;
+    record.mesh.visible = false;
+    this.group.remove(record.mesh);
+    this.meshPool.push(record.mesh);
+    record.mesh = null;
+    record.materialized = false;
+    record.distanceBand = 'outside';
+    this.despawnCount += 1;
+    this.writeBackCount += 1;
+  }
+
+  update(dt, playerPos, camera) {
+    this.frameCounter += 1;
+    const avoidance = this.statsEngine.getAvoidanceConfig();
+
+    // Update Hero NPCs
+    for (const h of this.heroNPCs) {
+      h.phase += dt * 1.8;
+      h.mesh.update(camera);
+      applyCharacterPose(h.mesh, h.pose, h.phase);
+    }
+
+    let nearCount = 0;
+    let midCount = 0;
+    let farCount = 0;
+    let avoidingCount = 0;
+
+    for (let i = 0; i < this.citizens.length; i++) {
+      const c = this.citizens[i];
+      const dx = c.x - playerPos.x;
+      const dz = c.z - playerPos.z;
+      const dist = Math.hypot(dx, dz);
+
+      if (dist <= BUBBLE_RADIUS) {
+        if (!c.materialized) {
+          c.mesh = this._acquireCitizenMesh(c);
+          c.materialized = true;
+        }
+
+        // Distance tiering: Near (<12m), Mid (12-25m), Far (25-40m)
+        if (dist < 12) {
+          c.distanceBand = 'near';
+          nearCount += 1;
+        } else if (dist < LOD_DIST_MID) {
+          c.distanceBand = 'mid';
+          midCount += 1;
+        } else {
+          c.distanceBand = 'far';
+          farCount += 1;
+        }
+
+        // Throttled AI steering decision
+        const aiEvery = c.distanceBand === 'near' ? 1 : (c.distanceBand === 'mid' ? 4 : 10);
+        if ((this.frameCounter + i) % aiEvery === 0) {
+          this._steerCitizen(c, playerPos, dist, avoidance);
+        }
+
+        // Move smoothly
+        const stepSpeed = c.speed * (c.avoiding ? avoidance.speedBoost : 1.0);
+        c.x += Math.sin(c.rotY) * stepSpeed * dt;
+        c.z += Math.cos(c.rotY) * stepSpeed * dt;
+
+        // Keep out of coffee house interior & notice board footprint
+        if (c.z < 0.8 && Math.abs(c.x) < 7.8) {
+          c.z = 0.8;
+          c.rotY = 0;
+        }
+        if (Math.hypot(c.x - 5.4, c.z - 7.6) < 1.6) {
+          c.x += 1.2 * dt;
+        }
+
+        c.mesh.position.set(c.x, 0, c.z);
+        c.mesh.rotation.y = c.rotY;
+        c.mesh.update(camera);
+
+        // Limb animation: every frame at near, throttled at mid/far
+        if (c.distanceBand === 'near' || (this.frameCounter + i) % 3 === 0) {
+          c.phase += dt * stepSpeed * 3.4 * (c.distanceBand === 'near' ? 1 : 2.2);
+          applyCharacterPose(
+            c.mesh,
+            c.avoiding ? 'avoid' : 'walk',
+            c.phase,
+            c.clothingColor
+          );
+        }
+
+        if (c.avoiding) avoidingCount += 1;
+      } else {
+        // Outside 40m bubble: despawn & write back if materialized, then low-frequency background tick
+        if (c.materialized) {
+          this._releaseCitizenMesh(c);
+        }
+        if ((this.frameCounter + i) % 15 === 0) {
+          this._stepBackgroundCitizen(c, dt * 15);
+        }
+      }
+    }
+
+    this._lastCounts = {
+      totalRecords: this.citizens.length,
+      materializedCount: nearCount + midCount + farCount,
+      nearCount,
+      midCount,
+      farCount,
+      avoidingCount,
+      spawnCount: this.spawnCount,
+      despawnCount: this.despawnCount,
+      writeBackCount: this.writeBackCount,
+    };
+  }
+
+  _steerCitizen(c, playerPos, distToPlayer, avoidance) {
+    // Check player avoidance when D/A is mid or high
+    if (distToPlayer < avoidance.avoidRadius && distToPlayer > 0.1) {
+      c.avoiding = avoidance.level !== 'low';
+      if (c.avoiding) {
+        const awayAngle = Math.atan2(c.x - playerPos.x, c.z - playerPos.z);
+        c.rotY = awayAngle;
+        c.mood = Math.max(0.05, c.mood - 0.01);
+        return;
+      }
+    } else {
+      c.avoiding = false;
+    }
+
+    const wp = c.route[c.wayIndex];
+    const tx = wp.x - c.x;
+    const tz = wp.z - c.z;
+    const wpDist = Math.hypot(tx, tz);
+    if (wpDist < 1.2) {
+      c.wayIndex = (c.wayIndex + 1) % c.route.length;
+    } else {
+      c.rotY = Math.atan2(tx, tz);
+    }
+  }
+
+  _stepBackgroundCitizen(c, dtBatch) {
+    const wp = c.route[c.wayIndex];
+    const tx = wp.x - c.x;
+    const tz = wp.z - c.z;
+    const d = Math.hypot(tx, tz);
+    if (d < 1.5) {
+      c.wayIndex = (c.wayIndex + 1) % c.route.length;
+      return;
+    }
+    const move = Math.min(d, c.speed * dtBatch);
+    c.x += (tx / d) * move;
+    c.z += (tz / d) * move;
+    c.rotY = Math.atan2(tx, tz);
+  }
+
+  /**
+   * Returns an ambient rumor whisper if a citizen is within ~5.5m of the player.
+   */
+  getNearbyWhisper(playerPos, nowSec) {
+    let closestDist = 5.5;
+    let closestCitizen = null;
+    for (const c of this.citizens) {
+      if (!c.materialized) continue;
+      const d = Math.hypot(c.x - playerPos.x, c.z - playerPos.z);
+      if (d < closestDist) {
+        closestDist = d;
+        closestCitizen = c;
+      }
+    }
+    if (!closestCitizen) return null;
+
+    if (nowSec - this.lastRumorTime > 4.5 || !this.lastRumorText) {
+      const pool = this.statsEngine.getRumorPool();
+      const idx = Math.floor((nowSec * 0.7 + closestCitizen.money) % pool.length);
+      this.lastRumorText = `${closestCitizen.occupation}の呟き ${pool[idx]}`;
+      this.lastRumorTime = nowSec;
+    }
+    return this.lastRumorText;
+  }
+
+  getMetrics() {
+    return (
+      this._lastCounts || {
+        totalRecords: this.citizens.length,
+        materializedCount: 0,
+        nearCount: 0,
+        midCount: 0,
+        farCount: 0,
+        avoidingCount: 0,
+        spawnCount: this.spawnCount,
+        despawnCount: this.despawnCount,
+        writeBackCount: this.writeBackCount,
+      }
+    );
+  }
+}
