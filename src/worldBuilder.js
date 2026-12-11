@@ -306,7 +306,18 @@ export async function loadAndBuildWorld(scene, statsEngine) {
   const loaded = {};
   await Promise.all(
     assetNames.map(async (name) => {
-      const gltf = await loader.loadAsync(`./assets/${name}.glb`);
+      // Published build ships GLBs base64-encoded (text-only push path)
+      const res = await fetch(`./assets/${name}.glb.b64`);
+      let gltf;
+      if (res.ok) {
+        const b64 = (await res.text()).trim();
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        gltf = await loader.parseAsync(bytes.buffer, './assets/');
+      } else {
+        gltf = await loader.loadAsync(`./assets/${name}.glb`);
+      }
       loaded[name] = splitLODNodes(gltf.scene, name);
     })
   );
