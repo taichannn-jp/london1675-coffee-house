@@ -280,8 +280,43 @@ export class NoticeBoardRenderer {
   }
 }
 
+const TEXTURE_NAMES = [
+  'brick_albedo', 'brick_normal', 'brick_roughness',
+  'cobble_wet_albedo', 'cobble_wet_normal', 'cobble_wet_roughness',
+  'plaster_albedo', 'plaster_normal', 'plaster_roughness',
+  'slate_albedo', 'slate_normal', 'slate_roughness',
+  'stone_albedo', 'stone_normal', 'stone_roughness',
+  'wood_albedo', 'wood_normal', 'wood_roughness',
+];
+
+function decodeB64(b64) {
+  const bin = atob(b64.trim());
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
 export async function loadAndBuildWorld(scene, statsEngine) {
-  const loader = new GLTFLoader();
+  // Textures are shared external WebPs (tools/optimize_assets.py), shipped
+  // base64-encoded like the GLBs. Preload them as blob URLs and redirect
+  // the GLBs' textures/<name>.webp URIs to those blobs. Locally, where the
+  // .b64 files may be absent, the plain .webp path is used as-is.
+  const textureBlobs = new Map();
+  await Promise.all(
+    TEXTURE_NAMES.map(async (name) => {
+      const res = await fetch(`./assets/textures/${name}.webp.b64`);
+      if (res.ok) {
+        const bytes = decodeB64(await res.text());
+        textureBlobs.set(name, URL.createObjectURL(new Blob([bytes], { type: 'image/webp' })));
+      }
+    })
+  );
+  const manager = new THREE.LoadingManager();
+  manager.setURLModifier((url) => {
+    const m = url.match(/textures\/([\w-]+)\.webp$/);
+    return (m && textureBlobs.get(m[1])) || url;
+  });
+  const loader = new GLTFLoader(manager);
   const assetNames = [
     'coffee_house',
     'townhouse_row',
@@ -310,10 +345,7 @@ export async function loadAndBuildWorld(scene, statsEngine) {
       const res = await fetch(`./assets/${name}.glb.b64`);
       let gltf;
       if (res.ok) {
-        const b64 = (await res.text()).trim();
-        const bin = atob(b64);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const bytes = decodeB64(await res.text());
         gltf = await loader.parseAsync(bytes.buffer, './assets/');
       } else {
         gltf = await loader.loadAsync(`./assets/${name}.glb`);
