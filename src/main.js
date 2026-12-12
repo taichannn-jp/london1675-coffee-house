@@ -1067,6 +1067,26 @@ function playInterlude(slot) {
     { cam: w.cam, look: w.look, dur: 4.2, speaker: '', text: w.text },
   ], () => updateObjective());
 }
+// Premise movies: one scene that shows the mechanism the next slot depends on,
+// so terms like 偽相場 / 嘆願書 are seen before they are argued about.
+const CONTEXT_MOVIES = {
+  1: { src: './assets/video/london-context-coffeehouse.mp4', title: '1675年 ロンドン', subtitle: 'コーヒーハウスという場所', lines: [
+    { at: 0.8, speaker: '指令官', text: '「ここがコーヒーハウスだ。1ペニーで誰でも入れる、街の情報の交差点」' },
+    { at: 4.6, speaker: '指令官', text: '「船の到着、商売、仕事の紹介、政治の議論。全部ここに集まる」' },
+    { at: 8.0, speaker: '指令官', text: '「だから王は、ここを潰そうとしている」' },
+  ] },
+  4: { src: './assets/video/london-context-rumor.mp4', title: '偽相場の仕組み', subtitle: '噂ひとつで、値段が崩れる', lines: [
+    { at: 0.8, speaker: '', text: '「東インド船が沈んだらしい！」' },
+    { at: 3.8, speaker: '指令官', text: '「船が沈めば茶葉は届かない。だから皆が一斉に売り、値段が崩れる」' },
+    { at: 7.2, speaker: '指令官', text: '「崩れた値段で買い叩く者がいる。帳簿には、その名前が残るはずだ」' },
+  ] },
+  6: { src: './assets/video/london-context-petition.mp4', title: '嘆願書', subtitle: '署名と引き換えの生活費', lines: [
+    { at: 0.8, speaker: '指令官', text: '「嘆願書は、市民の声として王に届く。閉鎖を後押しする材料だ」' },
+    { at: 4.4, speaker: '指令官', text: '「だが、その署名が金で買われていたら、声の正体は別にある」' },
+    { at: 7.8, speaker: '指令官', text: '「妻の訴えの裏を、自分の目で確かめろ」' },
+  ] },
+};
+
 function advanceSlot(interventions = {}, missedText = null) {
   if (missedText) story.missed.push(missedText);
   statsEngine.step(interventions);
@@ -1079,7 +1099,10 @@ function advanceSlot(interventions = {}, missedText = null) {
   placeCharacters();
   checkCrisis();
   updateObjective();
-  if (slot && story.slot <= 13 && !story.suppressInterlude) playInterlude(slot);
+  const ctxMovie = CONTEXT_MOVIES[story.slot];
+  if (slot && ctxMovie && !story.suppressInterlude) {
+    playGeneratedVideo([ctxMovie], () => updateObjective(), { autoStart: true });
+  } else if (slot && story.slot <= 13 && !story.suppressInterlude) playInterlude(slot);
   story.suppressInterlude = false;
 }
 
@@ -1138,7 +1161,16 @@ function startPrologue() {
       L('端末', '『1675年ロンドンへ転送承認』', { choices: [
         { label: '転送を承認する', lines: [L('', '承認した。灰色の街が、白い川霧と光の粒子へ溶けていく——。')] },
       ] }),
-    ], () => fadeTo(startWharfPrologue));
+    ], () => {
+      // Historical premise, in the commander's words, before landing in 1675.
+      playGeneratedVideo([
+        { src: './assets/video/london-history-watch.mp4', title: '前提', subtitle: 'なぜ王は、集まる人々を恐れるのか', lines: [
+          { at: 0.6, speaker: '指令官', text: '「跳ぶ前に、前提を入れておけ。26年前、この国は内戦で真っ二つに割れた」' },
+          { at: 4.0, speaker: '指令官', text: '「議会派が勝ち、王の父チャールズ1世は処刑された。今の王は、その息子だ」' },
+          { at: 7.4, speaker: '指令官', text: '「だから王は、市民が集まって議論する場所を、反乱の温床と恐れている」' },
+        ] },
+      ], () => fadeTo(startWharfPrologue), { autoStart: true });
+    });
   });
 }
 

@@ -72,7 +72,7 @@ function ensureOverlay() {
 }
 
 // clips: [{ src, title, subtitle, lines: [{at, speaker, text}] }]
-export function playGeneratedVideo(clips, onDone) {
+export function playGeneratedVideo(clips, onDone, opts = {}) {
   const o = ensureOverlay();
   let idx = 0;
   let finished = false;
@@ -143,6 +143,11 @@ export function playGeneratedVideo(clips, onDone) {
     raf = setInterval(tick, 120);
   };
   o.video.onerror = () => { idx += 1; playClip(); };
-  o.start.classList.add('on');
-  window.__genVideoState = { playing: true, clip: 0, waitingStart: true };
+  if (opts.autoStart) {
+    started = true;
+    playClip();
+  } else {
+    o.start.classList.add('on');
+    window.__genVideoState = { playing: true, clip: 0, waitingStart: true };
+  }
 }
