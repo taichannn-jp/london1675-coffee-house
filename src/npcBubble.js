@@ -137,6 +137,16 @@ const ROUTES = [
 
 export const BUBBLE_RADIUS = 40.0;
 
+// Time-of-day routines: morning gathers at the wharf, daytime at the market
+// and coffeehouse plaza, night at the tavern and tenements. Route indices
+// refer to ROUTES above.
+const PHASE_ROUTES = {
+  0: [5, 5, 3, 2, 6],        // morning: wharf & market, avenue, palace forecourt
+  1: [0, 1, 5, 8, 9, 4],     // day: plaza, market, streets, print alley
+  2: [7, 7, 0, 4, 1],        // night: tavern & tenements, plaza, print alley
+};
+const PHASE_GOALS = ['波止場で荷揚げと取引', '市場と店先で商いと噂話', '酒場と長屋へ帰る'];
+
 export class NPCSystem {
   constructor(scene, loadedAssets, statsEngine) {
     this.scene = scene;
@@ -243,6 +253,28 @@ export class NPCSystem {
     record.distanceBand = 'outside';
     this.despawnCount += 1;
     this.writeBackCount += 1;
+  }
+
+  // Slot transition: citizens head for the places their day takes them.
+  // They walk there on their routes (background citizens keep stepping too),
+  // so the town visibly redistributes instead of teleporting.
+  setPhase(phase) {
+    const pool = PHASE_ROUTES[phase] || PHASE_ROUTES[1];
+    this.citizens.forEach((c, i) => {
+      if (i % 10 >= 7) return; // a minority keeps its own rounds all day
+      const route = ROUTES[pool[i % pool.length]];
+      if (c.route === route) return;
+      c.route = route;
+      // enter the loop at the waypoint nearest to where they stand now
+      let best = 0; let bestD = Infinity;
+      route.forEach((wp, wi) => {
+        const d = Math.hypot(wp.x - c.x, wp.z - c.z);
+        if (d < bestD) { bestD = d; best = wi; }
+      });
+      c.wayIndex = best;
+      c.goal = PHASE_GOALS[phase] || c.goal;
+    });
+    this.phase = phase;
   }
 
   update(dt, playerPos, camera) {

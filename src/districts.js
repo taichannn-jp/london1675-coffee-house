@@ -468,6 +468,7 @@ export function buildDistricts(ctx) {
 
   return {
     group,
+    areaGroups: { print, wharf, palace, tavern, modern },
     crisis: { printCrowd: crisisPrintCrowd, palaceGuards: crisisPalaceGuards, riot: crisisRiot },
     endings: { closure: endingClosure, conditional: endingConditional, free: endingFree },
     modernOpen, modernFree, modernAlive, modernChanged,

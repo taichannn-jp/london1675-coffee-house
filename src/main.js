@@ -6,7 +6,7 @@ import { NotebookSystem, FACT_CATALOG } from './notebook.js';
 import { loadAndBuildWorld } from './worldBuilder.js';
 import { NPCSystem, applyCharacterPose } from './npcBubble.js';
 import { createThreeLOD } from './worldBuilder.js';
-import { AREAS, SLOTS, CHARACTERS, CHARACTER_PLACEMENT, ENDINGS, slotLabel } from './story.js';
+import { AREAS, SLOTS, CHARACTERS, CHARACTER_PLACEMENT, ENDINGS, EPILOGUE_SCENES, slotLabel } from './story.js';
 import { playGeneratedVideo } from './videoMovie.js';
 
 /**
@@ -1001,6 +1001,35 @@ function placeCharacters() {
   if (spiceSack) spiceSack.visible = story.phase === 'wharf_prologue';
 }
 
+// District streaming: each area's buildings and props are only drawn when
+// the player (or the cinematic camera) is within reach of it. Checked on a
+// timer, with hysteresis so nothing flickers at the boundary. Main
+// characters, the carriage and objective markers live outside these groups
+// and are never culled.
+let streamNextAt = 0;
+const streamState = {};
+function updateDistrictStreaming() {
+  const nowMs = performance.now();
+  if (nowMs < streamNextAt || !worldData?.districts?.areaGroups) return;
+  streamNextAt = nowMs + 500;
+  const groups = { ...worldData.districts.areaGroups };
+  const focus = [playerState.pos, camera.position];
+  for (const [id, grp] of Object.entries(groups)) {
+    const c = AREAS[id].center;
+    const d = Math.min(...focus.map((f) => Math.hypot(f.x - c.x, f.z - c.z)));
+    const was = streamState[id] !== false;
+    const show = was ? d < 112 : d < 98;
+    streamState[id] = show;
+    if (grp.visible !== show) grp.visible = show;
+  }
+  // Coffeehouse plaza unique props (the hub): culled only from far away
+  // (modern street / deep tavern), never while its own scenes can play.
+  const cc = AREAS.coffee.center;
+  const cd = Math.min(...focus.map((f) => Math.hypot(f.x - cc.x, f.z - cc.z)));
+  const coffeeShow = cd < 110;
+  for (const lod of worldData.uniqueLODs) if (lod.visible !== coffeeShow) lod.visible = coffeeShow;
+}
+
 function updateObjective() {
   if (story.phase === 'modern') {
     setObjective('現代の街 — 変質した朝', 'カフェもニュースも消えた。タイムパトロール本部の通信に応答しよう。');
@@ -1014,7 +1043,7 @@ function updateObjective() {
     setObjective(`${slotLabel(slot)} — ${slot.title}`, slot.objective);
   } else if (story.phase === 'epilogue_london') {
     setObjective('数年後のロンドン',
-      `自分の選択の結果を、広場の3か所で目撃しよう（${story.witness.size}/3）。`);
+      `自分の選択が街に何をもたらしたか、5つの地区すべてで目撃しよう（${story.witness.size}/5）。辻馬車も使える。`);
   } else if (story.phase === 'epilogue_modern') {
     setObjective('現代へ帰還',
       `現代の街がどう変わったか、3か所で確かめよう（${story.witness.size}/3）。`);
@@ -1098,6 +1127,7 @@ function advanceSlot(interventions = {}, missedText = null) {
     showToast(`${slotLabel(slot)} — ${slot.title}`);
   }
   placeCharacters();
+  if (slot && npcSystem) npcSystem.setPhase(slot.phase);
   checkCrisis();
   updateObjective();
   const ctxMovie = CONTEXT_MOVIES[story.slot];
@@ -1340,6 +1370,13 @@ function slotEvent(id) {
           : '夫は店で仕事を探していたようだ。訴えと食い違うんじゃないか。'),
         L('恨む市民の妻', '……っ。あたしだって、最初は店のせいだなんて思ってなかった。'),
         L('恨む市民の妻', '生活費を援助するから、閉鎖を求める嘆願書に署名してくれって、持ちかけられたんだよ。金に困って、断れなかった。'),
+        ...(ready ? [
+          L('あなた', '持ちかけたのは宮殿の側の人間だ。あんたの訴えは、閉鎖論を後押しする材料に使われていた。'),
+          L('恨む市民の妻', '……そうかい。あたしの怒りまで、誰かの道具だったのかい。'),
+          L('恨む市民の妻', 'でもね、生活が苦しいのは嘘じゃない。店があってもなくても、あたしたちは苦しいんだ。そこだけは、王様に伝えておくれ。'),
+        ] : [
+          L('恨む市民の妻', '……これ以上は言えない。手帳の線が結ばれたら、また話そう。'),
+        ]),
         L('', '訴えの裏には、生活費と引き換えの嘆願書という取引があった。', { fact: 'fact_wife_bargain' }),
       ], { ID: -10 });
       break;
@@ -1353,6 +1390,13 @@ function slotEvent(id) {
           : '偽相場で得をしたのがあんたの仲間だという話を聞いた。'),
         L('商人', '……認めよう。仲間の計略を知りながら、黙っていた。店の信用が傷つけば、閉鎖論に口実を与えるからだ。'),
         L('商人', 'だが本音も聞いてくれ。この店が消えれば、船便も保険も止まり、オランダに海の主導権を奪われる。それだけは本当なんだ。'),
+        ...(ready ? [
+          L('あなた', '仲間をかばった代償に、小商人は破産し、荷役夫は暴徒にされかけた。店の信用を守るためと言いながら、店の信用を一番傷つけたのはあんたたちだ。'),
+          L('商人', '……反論できん。噂で人を潰す商売は、やがて自分たちの首を絞める。分かっていたのに止めなかった。'),
+          L('商人', '進言の場では、仲間の不正も含めて証言しよう。店を残すなら、汚い手口ごと明るみに出すしかない。'),
+        ] : [
+          L('商人', '証拠の線が結ばれていない話に、これ以上は付き合えん。手帳を整えてから来い。'),
+        ]),
         L('商人', 'それと……昨晩、店の奥で偽相場を叫んでいた見慣れない男。あれは仲間じゃない。誰だか分からんが、怒りを暴動へ向ける手際だけは妙に鮮やかだった。'),
         L('', '不正の隠蔽と、貿易競争への本物の恐怖。商人の表と裏が両方見えた。', { fact: 'fact_merchant_confession' }),
       ], { IV: 2, IR: -3 });
@@ -1364,6 +1408,13 @@ function slotEvent(id) {
         L('', '「議会派有力者 一覧 — 閉鎖令布告と同時に拘束」。治安責任者は、政敵の逮捕リストを用意していた。', { fact: 'fact_arrest_list' }),
         L('', 'その下には「議会派がコーヒーハウスで反乱を企んでいる」という密告書。差出人は不明で、文面だけがやけに整っている。', { fact: 'fact_false_letter' }),
         L('治安責任者', '……何を見ている。内戦を防ぐための備えだ。お前には関係ない。'),
+        ...((connected('link_security_ambition') || connected('link_letter_arrest') || connected('link_petition_plot')) ? [
+          L('あなた', '逮捕リストに、生活費と引き換えの嘆願書。内戦防止の名を借りて、政敵の排除と閉鎖の世論作りを進めていたな。'),
+          L('治安責任者', '……認めよう。だが聞け。父王の時代、集会は本当に反乱を育てた。私の恐怖は演技ではない。'),
+          L('治安責任者', '手段は汚れた。だが店を野放しにすれば、噂が街を焼く。それも事実だ。進言では、その両方を王に伝えろ。'),
+        ] : [
+          L('治安責任者', '証拠の線が結ばれていないうちは、推測で物を言うな。'),
+        ]),
         L('', '「内戦防止」の主張の裏に、権力拡大の狙いが見えた。'),
       ], { IA: 4 });
       break;
@@ -1377,6 +1428,13 @@ function slotEvent(id) {
         L('新聞発行者', '……ちっ。認めるよ。根拠のないスキャンダルも、カトリック陰謀論も、売れるから書いた。資金ももらった。'),
         L('新聞発行者', 'だがな、俺の新聞がなきゃ、宮殿の横暴を誰が暴く。嘘も真実も、同じ印刷機から出てくるんだ。'),
         L('新聞発行者', '資金を渡したフードの男は、原稿まで用意してやがった。あいつが波止場の噂も、宮殿への密告も仕掛けたんだろう。'),
+        ...(ready ? [
+          L('あなた', '資金の出所は、波止場の噂と宮殿への密告まで仕掛けた相手だ。あんたの印刷機は、言論の自由の旗を掲げながら、誰かの工作の道具になっていた。'),
+          L('新聞発行者', '……くそ。道具か。だがな、宮殿の横暴を暴いた記事も本物だ。嘘と真実が同じ機械から出る。それが印刷所って場所だ。'),
+          L('新聞発行者', '資金の受け渡しの覚書は渡す。進言の場で使え。……次の号外は、せめて自分の金で刷るよ。'),
+        ] : [
+          L('新聞発行者', '線の結ばれていない追及に答える義理はない。手帳を整えてから来な。'),
+        ]),
         L('新聞発行者', 'だが覚えておけ。干渉者がいなくても、民衆は事実ではなく怒りをぶつける敵を求めている。それがこの街だ。'),
         L('', '煽動の裏側と、それでも残る言論の役割。扇動ルートが確定した。', { fact: 'fact_publisher_confront' }),
         L('', '偽相場、資金、偽密告書——3つの工作は、一人の干渉者によるものだ。', { fact: 'fact_interferer_route' }),
@@ -1390,6 +1448,13 @@ function slotEvent(id) {
         L('チャールズ2世', 'だが商人の税がなければ財政は回らん。店を閉じれば経済が止まり、開けば噂が暴れる。どちらも地獄だ。'),
         L('', '王の恐怖と、財政の現実。その板挟みが、閉鎖令を巡る判断の核心だった。', { fact: 'fact_king_fear' }),
         L('チャールズ2世', '裏で糸を引く者がいることも聞いた。だがその者を止めても、私の恐怖も、商人の欲も、民衆の生活苦も消えはしない。'),
+        ...(connected('link_king_balance') ? [
+          L('あなた', '陛下の恐怖も、商人の税への依存も、手帳の中で線が結ばれました。どちらか一方を切り捨てる進言はしません。'),
+          L('チャールズ2世', '……そうか。集会への恐怖と財政の現実、その両方を見た上での進言なら、聞く価値がある。'),
+          L('チャールズ2世', '父を殺した街を、私は今も恐れている。だがその街の税で、私は王でいられる。皮肉なものだ。'),
+        ] : [
+          L('チャールズ2世', '手帳の線がまだ細いな。恐怖と財政、その両方を結んでから進言に来い。'),
+        ]),
         L('チャールズ2世', '明日の進言、楽しみにしている。証拠の線を、できるだけ多く結んでこい。'),
       ], { IA: -2 });
       break;
@@ -1463,6 +1528,7 @@ function startEpilogue() {
   for (const mesh of Object.values(charMeshes)) mesh.visible = false;
   if (npcSystem) for (const h of npcSystem.heroNPCs) h.mesh.visible = h.id === 'patron' && story.ending !== 'closure';
   setLighting('epilogue');
+  if (npcSystem) npcSystem.setPhase(1);
   fadeTo(() => {
     teleport(0, 14, 0);
     showAreaLabel(e.londonTitle);
@@ -1557,19 +1623,21 @@ function getStoryInteractables() {
   }
 
   if (story.phase === 'epilogue_london') {
-    const spots = story.ending === 'closure'
-      ? [['door', 0, 1.5, '板の打ち付けられた扉を見る'], ['plaza', 5, 9, '静かな広場を見る'], ['board', 5.0, 8.6, '掲示板を見る']]
-      : story.ending === 'conditional'
-        ? [['door', 2.5, 1.5, '営業許可の札と衛兵を見る'], ['plaza', -3, 6, '議論する人々を見る'], ['board', 5.0, 8.6, '掲示板を見る']]
-        : [['door', 0, 2.5, 'ビラの貼られた店先を見る'], ['plaza', 2, 8, '沸き立つ群衆を見る'], ['fire', 8.6, 4.2, '焼けた荷車を見る']];
-    for (const [id, x, z, label] of spots) {
-      if (!story.witness.has(id)) add(`wit_${id}`, x, z, `[E] ${label}`, () => {
-        story.witness.add(id);
-        const e = ENDINGS[story.ending];
-        startDialogue([L('', e.londonLines[Math.min(story.witness.size - 1, 2)])], updateObjective);
-      });
+    for (const sceneDef of EPILOGUE_SCENES[story.ending]) {
+      if (story.witness.has(sceneDef.area)) continue;
+      add(`wit_${sceneDef.area}`, sceneDef.x, sceneDef.z,
+        `[E] ${AREAS[sceneDef.area].name} — ${sceneDef.label}`, () => {
+          story.witness.add(sceneDef.area);
+          startDialogue([
+            L('', sceneDef.text),
+            L(sceneDef.voice[0], sceneDef.voice[1]),
+            ...(story.witness.size >= 5
+              ? [L('', '5つの地区すべてを見た。あの日の判断が、この街の形になった。')]
+              : [L('', `残り${5 - story.witness.size}地区。自分の選択の結果を、最後まで見届けよう。`)]),
+          ], updateObjective);
+        }, 3.2);
     }
-    if (story.witness.size >= 3) {
+    if (story.witness.size >= 5) {
       add('to_modern', 0, 18, '[E] 現代へ帰る', () => startModernEpilogue(), 3.0);
     }
     return list;
@@ -1909,6 +1977,7 @@ async function init() {
     setLighting(SLOTS[story.slot].phase);
     const area = SLOTS[story.slot].area || 'coffee';
     teleport(AREAS[area].center.x, AREAS[area].center.z + 8, 0);
+    npcSystem.setPhase(SLOTS[story.slot].phase);
     placeCharacters();
     updateObjective();
   }
@@ -1939,6 +2008,7 @@ async function init() {
         examined: story.examined.size, evidence: story.evidence.size,
         missed: [...story.missed], ending: story.ending,
         witness: story.witness.size, patrol: story.patrolVisited.size,
+        streaming: { ...streamState }, npcPhase: npcSystem.phase ?? null,
         dialogueActive: dialogueState.active, cinematic: cine.active, cinematicName: cine.name,
         carriage: { stand: carriage.stand, riding: carriage.riding, x: +carriage.pos.x.toFixed(1), z: +carriage.pos.z.toFixed(1) },
         choices: dialogueState.script?.[dialogueState.index]?.choices?.length || 0,
@@ -2087,6 +2157,7 @@ async function init() {
     }
 
     updateCarriage(dt);
+    updateDistrictStreaming();
     updateObjectiveGuidance(dt, now);
     npcSystem.update(dt, playerState.pos, camera);
 
