@@ -66,67 +66,61 @@ export class SoundEngine {
     src.start();
   }
 
-  // --- BGM: slow minor-key string pad + sparse harpsichord-like plucks.
-  // Mood follows setAmbience: indoors = warmer/brighter, high tension =
-  // darker chord and sparser, lower plucks. No external assets.
-  _setupBgm() {
-    this.bgmGain = this.ctx.createGain();
-    this.bgmGain.gain.value = 0.0;
-    const lp = this.ctx.createBiquadFilter();
-    lp.type = 'lowpass'; lp.frequency.value = 900;
-    this.bgmFilter = lp;
-    this.bgmGain.connect(lp); lp.connect(this.master);
-    this.bgmGain.gain.setTargetAtTime(0.16, this.ctx.currentTime, 2.5);
+  // --- BGM: free-material orchestral tracks (Kevin MacLeod, CC BY 4.0,
+  // incompetech.com). Street/indoors = "Heroic Age", tension = "Five Armies".
+  // Files ship as .mp3.b64 text and are decoded at runtime.
+  async _setupBgm() {
     this._bgmMood = 'street';
-    this._bgmChordIdx = 0;
-    this._bgmTimer = setInterval(() => this._bgmBar(), 4200);
-    this._bgmBar();
+    this._bgmEls = {};
+    for (const [mood, file] of [['street', 'bgm-street'], ['tension', 'bgm-tension']]) {
+      try {
+        const res = await fetch(`./assets/audio/${file}.mp3.b64`);
+        if (!res.ok) continue;
+        const b64 = (await res.text()).trim();
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
+        const el = new Audio(url);
+        el.loop = true; el.volume = 0;
+        this._bgmEls[mood] = el;
+      } catch { /* BGM is optional */ }
+    }
+    this._bgmApply();
   }
 
-  _bgmBar() {
-    if (!this.ctx || this.muted) return;
-    const t = this.ctx.currentTime + 0.05;
-    // D minor progression: Dm - Bb - F - A / tension: Dm - Gm - Dm - A
-    const prog = this._bgmMood === 'tension'
-      ? [[146.83, 220.0, 293.66], [196.0, 233.08, 293.66], [146.83, 220.0, 349.23], [110.0, 220.0, 277.18]]
-      : [[146.83, 220.0, 293.66], [116.54, 174.61, 293.66], [174.61, 220.0, 349.23], [110.0, 164.81, 277.18]];
-    const chord = prog[this._bgmChordIdx % prog.length];
-    this._bgmChordIdx++;
-    for (const f of chord) {
-      for (const det of [-4, 3]) {
-        const o = this.ctx.createOscillator();
-        o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det;
-        const g = this.ctx.createGain();
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(0.028, t + 1.6);
-        g.gain.setValueAtTime(0.028, t + 3.0);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 4.6);
-        o.connect(g); g.connect(this.bgmGain);
-        o.start(t); o.stop(t + 4.7);
+  _bgmApply() {
+    if (!this._bgmEls) return;
+    const target = this._bgmMood === 'tension' ? 'tension' : 'street';
+    for (const [mood, el] of Object.entries(this._bgmEls)) {
+      if (mood === target) {
+        el.play().catch(() => {});
+        this._fadeEl(el, 0.32);
+      } else {
+        this._fadeEl(el, 0, () => el.pause());
       }
     }
-    // sparse pluck melody (harpsichord-like), pentatonic over D minor
-    const scale = [293.66, 349.23, 392.0, 440.0, 523.25, 587.33];
-    const n = this._bgmMood === 'tension' ? 1 : 2 + Math.floor(Math.random() * 2);
-    for (let i = 0; i < n; i++) {
-      const at = t + 0.6 + i * 1.35 + Math.random() * 0.3;
-      const f = scale[Math.floor(Math.random() * scale.length)] * (this._bgmMood === 'tension' ? 0.5 : 1);
-      const o = this.ctx.createOscillator();
-      o.type = 'triangle'; o.frequency.value = f;
-      const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.0001, at);
-      g.gain.exponentialRampToValueAtTime(0.05, at + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, at + 1.1);
-      o.connect(g); g.connect(this.bgmGain);
-      o.start(at); o.stop(at + 1.2);
-    }
   }
 
-  setBgmMood(mood) { this._bgmMood = mood; }
+  _fadeEl(el, to, done) {
+    const from = el.volume, t0 = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / 1800);
+      el.volume = from + (to - from) * k;
+      if (k < 1) requestAnimationFrame(step);
+      else if (done) done();
+    };
+    requestAnimationFrame(step);
+  }
+
+  setBgmMood(mood) {
+    if (this._bgmMood === mood) return;
+    this._bgmMood = mood;
+    this._bgmApply();
+  }
 
   setAmbience(indoors, tensionBand = 'low') {
-    this._bgmMood = tensionBand === 'high' ? 'tension' : (indoors ? 'indoors' : 'street');
-    if (this.bgmFilter) this.bgmFilter.frequency.setTargetAtTime(indoors ? 1300 : 900, this.ctx.currentTime, 0.6);
+    this.setBgmMood(tensionBand === 'high' ? 'tension' : 'street');
     if (!this.ctx || !this.ambFilter || !this.ambGain) return;
     const now = this.ctx.currentTime;
     const freq = indoors ? 360 : (tensionBand === 'high' ? 680 : 520);
