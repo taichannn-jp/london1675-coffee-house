@@ -1142,15 +1142,17 @@ function startPrologue() {
     { src: './assets/video/london-prologue-3.mp4', lines: [
       { at: 6.8, speaker: '', text: '『歴史改変波検知』' },
     ] },
-    // Commander briefing happens inside the video (her spoken lines).
-    { src: './assets/video/london-prologue-4.mp4', lines: [
-      { at: 0.6, speaker: '指令官', text: '「応答しろ！ 歴史改変波を検知した。お前はまだ、書き換わる前の記憶を保っているな？」' },
-      { at: 4.2, speaker: '指令官', text: '「現代から『カフェ』と『自由な報道』が消えかかっている。過去に潜入した干渉者の仕業だ」' },
+    // First meeting: the officer appears in person (protagonist is an ordinary
+    // modern person who knows nothing; player and protagonist learn together).
+    { src: './assets/video/london-officer-crowd.mp4', lines: [
+      { at: 1.2, speaker: '見知らぬ男', text: '「……おい、ちょっと待て。お前、今『カフェ』って言ったか？」' },
+      { at: 4.6, speaker: '見知らぬ男', text: '「まさか……さっきまでここにあった店を、覚えているのか？」' },
+      { at: 7.4, speaker: '見知らぬ男', text: '「ここは目立つ。今すぐこっちへ来い！」' },
     ] },
-    { src: './assets/video/london-prologue-5.mp4', lines: [
-      { at: 0.5, speaker: '指令官', text: '「発生源は1675年12月のロンドン。国王チャールズ2世が、コーヒーハウスを閉鎖しようとした事件だ」' },
-      { at: 4.0, speaker: '指令官', text: '「本来は撤回されるはずだった。干渉者の工作で、5日後に全面閉鎖へ傾いている。定着すれば現代は戻らない」' },
-      { at: 7.4, speaker: '指令官', text: '「波止場へ跳べ。工作を暴き、王の決断に間に合わせろ」' },
+    { src: './assets/video/london-officer-alley.mp4', lines: [
+      { at: 0.5, speaker: '局員', text: '「俺はタイムパトロールの局員だ。悪のタイムトラベラーが過去に潜り、歴史を歪めた」' },
+      { at: 3.8, speaker: '局員', text: '「発生源は1675年12月のロンドン。あと5日で改変が定着すれば、元の世界は戻らない」' },
+      { at: 6.8, speaker: '局員', text: '「俺はもう跳べない。書き換わる前の世界を覚えているお前でなければ、歪みを見抜けない。力を貸してくれ」' },
     ] },
   ], () => {
     sound.setSilence(true);
@@ -1159,16 +1161,28 @@ function startPrologue() {
     recordFactWithToast('fact_modern_missing');
     // Briefing was in the video; only the transfer approval stays interactive.
     startDialogue([
-      L('端末', '『1675年ロンドンへ転送承認』', { choices: [
-        { label: '転送を承認する', lines: [L('', '承認した。灰色の街が、白い川霧と光の粒子へ溶けていく——。')] },
+      L('局員', '「向こうで怪しまれない服装は転送時に合わせる。この革手帳に、見た事実を全部書き留めろ」'),
+      L('局員', '「1675年のロンドンがどんな街か、基礎知識だけは転送の瞬間に頭に流し込む。準備ができたら、これに触れろ」'),
+      L('', '消えかけた紙カップを握りしめ、元の世界を取り戻すため、デバイスに手を伸ばした。', { choices: [
+        { label: '転送デバイスに触れる', lines: [L('', '重い起動音。落下でも浮遊でもない、骨の奥まで響く再構築の感覚——。')] },
       ] }),
     ], () => {
       // Historical premise, in the commander's words, before landing in 1675.
       playGeneratedVideo([
-        { src: './assets/video/london-history-watch.mp4', lines: [
-          { at: 0.5, speaker: '指令官', text: '「1675年の王チャールズ2世の父は、26年前の内戦で処刑された」' },
-          { at: 3.6, speaker: '指令官', text: '「勝ったのは王に逆らった議会派だ。王は今も、集まって議論する市民を恐れている」' },
-          { at: 6.8, speaker: '指令官', text: '「コーヒーハウスを閉めたい理由は、それだ」' },
+        { src: './assets/video/london-montage-era.mp4', lines: [
+          { at: 0.5, speaker: '', text: '一六七五年十二月、倫敦。目を開けたとき、私の足は石畳の上にあった。' },
+          { at: 3.8, speaker: '', text: '王政復古から十五年。大火を経て煉瓦と石で建て直されつつある街。だが政治の空気は穏やかではない。' },
+          { at: 7.0, speaker: '', text: '王の父は26年前の内戦で処刑された。王は今も、集まって議論する市民を恐れている。' },
+        ] },
+        { src: './assets/video/london-context-coffeehouse.mp4', lines: [
+          { at: 0.5, speaker: '', text: 'そしてコーヒーハウス。一杯一ペニーで誰でも入れる店が、数千軒もひしめいている。' },
+          { at: 3.8, speaker: '', text: '為替相場、海上保険、船の到着、新聞、そして王と議会の悪口まで。情報は全部ここに集まる。' },
+          { at: 7.0, speaker: '', text: '人々はこれを「ペニー・ユニヴァーシティ」と呼んだ。一ペニーで大学並みの知識が手に入る、と。' },
+        ] },
+        { src: './assets/video/london-montage-proclamation.mp4', lines: [
+          { at: 0.5, speaker: '', text: '王権にとって、これは危険な場所になり得る。1675年12月、王は全面閉鎖令を出す。' },
+          { at: 3.8, speaker: '', text: '本来なら市民と商人の猛反発で、布告は数日で撤回されるはずだった。' },
+          { at: 6.8, speaker: '', text: 'だが今回、その歴史が揺らいでいる。——前方から、怒号が聞こえてきた。' },
         ] },
       ], () => fadeTo(startWharfPrologue), { autoStart: true });
     });
