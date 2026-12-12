@@ -24,6 +24,7 @@ export class SoundEngine {
         this.master.gain.value = 0.28;
         this.master.connect(this.ctx.destination);
         this._setupAmbience();
+        this._setupBgm();
       }
       if (this.ctx.state === 'suspended') {
         this.ctx.resume();
@@ -65,7 +66,67 @@ export class SoundEngine {
     src.start();
   }
 
+  // --- BGM: slow minor-key string pad + sparse harpsichord-like plucks.
+  // Mood follows setAmbience: indoors = warmer/brighter, high tension =
+  // darker chord and sparser, lower plucks. No external assets.
+  _setupBgm() {
+    this.bgmGain = this.ctx.createGain();
+    this.bgmGain.gain.value = 0.0;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 900;
+    this.bgmFilter = lp;
+    this.bgmGain.connect(lp); lp.connect(this.master);
+    this.bgmGain.gain.setTargetAtTime(0.16, this.ctx.currentTime, 2.5);
+    this._bgmMood = 'street';
+    this._bgmChordIdx = 0;
+    this._bgmTimer = setInterval(() => this._bgmBar(), 4200);
+    this._bgmBar();
+  }
+
+  _bgmBar() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + 0.05;
+    // D minor progression: Dm - Bb - F - A / tension: Dm - Gm - Dm - A
+    const prog = this._bgmMood === 'tension'
+      ? [[146.83, 220.0, 293.66], [196.0, 233.08, 293.66], [146.83, 220.0, 349.23], [110.0, 220.0, 277.18]]
+      : [[146.83, 220.0, 293.66], [116.54, 174.61, 293.66], [174.61, 220.0, 349.23], [110.0, 164.81, 277.18]];
+    const chord = prog[this._bgmChordIdx % prog.length];
+    this._bgmChordIdx++;
+    for (const f of chord) {
+      for (const det of [-4, 3]) {
+        const o = this.ctx.createOscillator();
+        o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.028, t + 1.6);
+        g.gain.setValueAtTime(0.028, t + 3.0);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 4.6);
+        o.connect(g); g.connect(this.bgmGain);
+        o.start(t); o.stop(t + 4.7);
+      }
+    }
+    // sparse pluck melody (harpsichord-like), pentatonic over D minor
+    const scale = [293.66, 349.23, 392.0, 440.0, 523.25, 587.33];
+    const n = this._bgmMood === 'tension' ? 1 : 2 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < n; i++) {
+      const at = t + 0.6 + i * 1.35 + Math.random() * 0.3;
+      const f = scale[Math.floor(Math.random() * scale.length)] * (this._bgmMood === 'tension' ? 0.5 : 1);
+      const o = this.ctx.createOscillator();
+      o.type = 'triangle'; o.frequency.value = f;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(0.05, at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 1.1);
+      o.connect(g); g.connect(this.bgmGain);
+      o.start(at); o.stop(at + 1.2);
+    }
+  }
+
+  setBgmMood(mood) { this._bgmMood = mood; }
+
   setAmbience(indoors, tensionBand = 'low') {
+    this._bgmMood = tensionBand === 'high' ? 'tension' : (indoors ? 'indoors' : 'street');
+    if (this.bgmFilter) this.bgmFilter.frequency.setTargetAtTime(indoors ? 1300 : 900, this.ctx.currentTime, 0.6);
     if (!this.ctx || !this.ambFilter || !this.ambGain) return;
     const now = this.ctx.currentTime;
     const freq = indoors ? 360 : (tensionBand === 'high' ? 680 : 520);
