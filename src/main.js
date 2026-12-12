@@ -157,6 +157,197 @@ const camState = {
 
 const keys = new Set();
 const touchInput = { moveX: 0, moveY: 0, activeLookId: null, lastLookX: 0, lastLookY: 0 };
+// ---------------------------------------------------------------------------
+// Hackney carriage (辻馬車): the era's vehicle. One carriage waits at a stand
+// near each district; boarding lets the player choose a destination and ride
+// there along the streets (camera follows, Space skips to arrival).
+// ---------------------------------------------------------------------------
+const CARRIAGE_STANDS = {
+  coffee: { x: 5, z: 18 },
+  print: { x: -54, z: 9 },
+  wharf: { x: 5, z: 78 },
+  palace: { x: 56, z: -3 },
+  tavern: { x: -50, z: -50 },
+};
+// street routes from each stand to the plaza hub
+const CARRIAGE_ROUTES = {
+  coffee: [[5, 18], [2, 10]],
+  print: [[-54, 9], [-54, 6], [-6, 6], [0, 8]],
+  wharf: [[5, 78], [3, 44], [3, 18], [2, 10]],
+  palace: [[56, -3], [56, -6], [8, -6], [2, 2], [2, 10]],
+  tavern: [[-50, -50], [-38, -38], [-20, -16], [-5, 2], [2, 10]],
+};
+const carriage = {
+  group: null, wheels: [], legs: [], horse: null,
+  pos: new THREE.Vector3(CARRIAGE_STANDS.coffee.x, 0, CARRIAGE_STANDS.coffee.z),
+  yaw: 0, stand: 'coffee', riding: false, path: [], seg: 0, speed: 0, dest: null, trot: 0,
+};
+
+function buildCarriage() {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.85 });
+  const cabinMat = new THREE.MeshStandardMaterial({ color: 0x23202b, roughness: 0.55, metalness: 0.15 });
+  const trim = new THREE.MeshStandardMaterial({ color: 0xc9a24d, roughness: 0.4, metalness: 0.7 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x2c3e46, roughness: 0.15, metalness: 0.4, emissive: 0x1a1408 });
+  const horseMat = new THREE.MeshStandardMaterial({ color: 0x4a3423, roughness: 0.9 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x241a12, roughness: 0.95 });
+  const box = (mat, w, h, d, x, y, z, parent = g) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
+  };
+  // cabin (forward = +Z, horse ahead)
+  box(cabinMat, 1.5, 1.25, 1.9, 0, 1.55, -0.7);
+  box(cabinMat, 1.62, 0.14, 2.05, 0, 2.24, -0.7); // roof
+  box(trim, 1.54, 0.06, 1.94, 0, 0.95, -0.7);
+  for (const sx of [-1, 1]) {
+    box(glass, 0.04, 0.62, 0.8, sx * 0.76, 1.78, -0.7); // side windows
+    box(trim, 0.05, 0.05, 0.9, sx * 0.77, 1.44, -0.7);
+  }
+  box(glass, 0.9, 0.55, 0.04, 0, 1.8, 0.27); // front window
+  box(wood, 1.3, 0.1, 0.5, 0, 1.28, 0.62); // driver bench
+  box(wood, 1.3, 0.55, 0.08, 0, 1.05, 0.88); // footboard
+  // driver: cloaked figure with a tricorn-ish hat
+  const driver = new THREE.Group(); driver.position.set(0, 1.33, 0.6); g.add(driver);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.42, 4, 10),
+    new THREE.MeshStandardMaterial({ color: 0x33402e, roughness: 0.95 }));
+  torso.position.y = 0.42; torso.castShadow = true; driver.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10),
+    new THREE.MeshStandardMaterial({ color: 0xc9a07c, roughness: 0.8 }));
+  head.position.y = 0.88; driver.add(head);
+  const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 0.05, 14), darkMat);
+  hat.position.y = 1.0; driver.add(hat);
+  const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.16, 12), darkMat);
+  hatTop.position.y = 1.09; driver.add(hatTop);
+  // shafts to the horse
+  for (const sx of [-1, 1]) {
+    const shaft = box(wood, 0.06, 0.06, 1.9, sx * 0.55, 1.02, 1.55);
+    shaft.rotation.x = 0.06;
+  }
+  // wheels
+  const wheel = (r, x, z) => {
+    const w = new THREE.Group(); w.position.set(x, r, z);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(r, 0.05, 8, 22), wood);
+    rim.rotation.y = Math.PI / 2; rim.castShadow = true; w.add(rim);
+    for (let i = 0; i < 6; i++) {
+      const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, r * 2 - 0.06, 6), wood);
+      spoke.rotation.x = (i / 6) * Math.PI; w.add(spoke);
+    }
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.12, 10), trim);
+    hub.rotation.z = Math.PI / 2; w.add(hub);
+    g.add(w); carriage.wheels.push({ g: w, r }); return w;
+  };
+  wheel(0.72, -0.85, -1.25); wheel(0.72, 0.85, -1.25);
+  wheel(0.5, -0.8, 0.55); wheel(0.5, 0.8, 0.55);
+  // horse
+  const horse = new THREE.Group(); horse.position.set(0, 0, 3.1); g.add(horse);
+  carriage.horse = horse;
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 1.05, 6, 12), horseMat);
+  body.rotation.x = Math.PI / 2; body.position.y = 1.32; body.castShadow = true; horse.add(body);
+  const neck = box(horseMat, 0.34, 0.85, 0.42, 0, 1.72, 0.78, horse); neck.rotation.x = -0.62;
+  const skull = box(horseMat, 0.3, 0.34, 0.78, 0, 2.02, 1.18, horse); skull.rotation.x = 0.5;
+  for (const sx of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 6), darkMat);
+    ear.position.set(sx * 0.1, 2.24, 0.94); horse.add(ear);
+  }
+  const mane = box(darkMat, 0.1, 0.8, 0.3, 0, 1.86, 0.62, horse); mane.rotation.x = -0.62;
+  const tail = box(darkMat, 0.14, 0.85, 0.14, 0, 1.15, -0.95, horse); tail.rotation.x = 0.35;
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.09, 8, 16), darkMat);
+  collar.position.set(0, 1.5, 0.62); collar.rotation.x = 0.5; horse.add(collar);
+  for (const [lx, lz] of [[-0.24, 0.62], [0.24, 0.62], [-0.24, -0.62], [0.24, -0.62]]) {
+    const hip = new THREE.Group(); hip.position.set(lx, 1.12, lz); horse.add(hip);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.06, 1.12, 8), horseMat);
+    leg.position.y = -0.56; leg.castShadow = true; hip.add(leg);
+    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.1, 8), darkMat);
+    hoof.position.y = -1.1; hip.add(hoof);
+    carriage.legs.push(hip);
+  }
+  g.position.copy(carriage.pos);
+  scene.add(g);
+  carriage.group = g;
+}
+buildCarriage();
+
+function carriageRoute(from, to) {
+  const a = CARRIAGE_ROUTES[from];
+  const b = [...CARRIAGE_ROUTES[to]].reverse();
+  return [...a, ...b.slice(1)].map(([x, z]) => new THREE.Vector3(x, 0, z));
+}
+
+function boardCarriage() {
+  const dests = Object.keys(CARRIAGE_STANDS).filter((id) => id !== carriage.stand);
+  let chosen = null;
+  startDialogue([
+    { speaker: '御者', text: '辻馬車だ。どこまで行く？', choices: [
+      ...dests.map((id) => ({
+        label: AREAS[id].name,
+        effect: () => { chosen = id; },
+        lines: [{ speaker: '御者', text: `${AREAS[id].name}だな。乗りな。` }],
+      })),
+      { label: 'やめておく', lines: [{ speaker: '御者', text: 'そうかい。' }] },
+    ] },
+  ], () => { if (chosen) startCarriageRide(chosen); });
+}
+
+function startCarriageRide(dest) {
+  carriage.dest = dest;
+  carriage.path = carriageRoute(carriage.stand, dest);
+  carriage.seg = 1;
+  carriage.riding = true;
+  carriage.speed = 0;
+  if (playerLOD) playerLOD.visible = false;
+  camState.distance = 7.2;
+  showToast(`辻馬車で${AREAS[dest].name}へ（スペースで到着まで飛ばす）`);
+}
+
+function finishCarriageRide() {
+  const dest = carriage.dest;
+  const stand = CARRIAGE_STANDS[dest];
+  carriage.pos.set(stand.x, 0, stand.z);
+  carriage.stand = dest;
+  carriage.riding = false;
+  carriage.speed = 0;
+  carriage.group.position.copy(carriage.pos);
+  // step down beside the cabin
+  const side = new THREE.Vector3(Math.cos(carriage.yaw), 0, -Math.sin(carriage.yaw));
+  playerState.pos.copy(carriage.pos).addScaledVector(side, 1.9);
+  playerState.pos.y = 0;
+  resolveCollisions(playerState.pos, playerState.radius);
+  if (playerLOD) playerLOD.visible = true;
+  camState.distance = 4.8;
+  showToast(`${AREAS[dest].name}に着いた`);
+}
+
+function updateCarriage(dt) {
+  if (!carriage.riding) return;
+  const target = carriage.path[carriage.seg];
+  if (!target) { finishCarriageRide(); return; }
+  const to = target.clone().sub(carriage.pos); to.y = 0;
+  const dist = to.length();
+  const last = carriage.seg >= carriage.path.length - 1;
+  const cruise = last && dist < 7 ? Math.max(2.2, dist * 1.1) : 10.5;
+  carriage.speed += (cruise - carriage.speed) * Math.min(1, dt * 0.9);
+  if (dist < 0.6) { carriage.seg += 1; return; }
+  const dir = to.normalize();
+  const targetYaw = Math.atan2(dir.x, dir.z);
+  let diff = targetYaw - carriage.yaw;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  carriage.yaw += diff * Math.min(1, dt * 2.2);
+  const step = Math.min(dist, carriage.speed * dt);
+  carriage.pos.addScaledVector(dir, step);
+  carriage.group.position.copy(carriage.pos);
+  carriage.group.position.y = Math.abs(Math.sin(carriage.trot * 2)) * 0.03;
+  carriage.group.rotation.y = carriage.yaw;
+  carriage.trot += dt * carriage.speed * 1.15;
+  for (const w of carriage.wheels) w.g.rotation.x += (step / w.r);
+  carriage.legs.forEach((hip, i) => {
+    hip.rotation.x = Math.sin(carriage.trot + (i % 2 === 0 ? 0 : Math.PI) + (i > 1 ? 0.5 : 0)) * 0.55;
+  });
+  if (carriage.horse) carriage.horse.position.y = Math.abs(Math.sin(carriage.trot)) * 0.05;
+  playerState.pos.copy(carriage.pos);
+  playerState.rotY = carriage.yaw;
+}
+
 
 // Eavesdropping dialogue scripts
 const TABLE_DIALOGUE = [
@@ -439,6 +630,11 @@ function getCurrentContextAction() {
     return { type: 'close_board', label: '[E] 張り紙から離れる' };
   }
 
+  if (story.phase === 'slots' && !carriage.riding &&
+      playerState.pos.distanceTo(carriage.pos) < 3.4) {
+    return { type: 'board_carriage', label: '[E] 辻馬車に乗る' };
+  }
+
   const storyIt = nearestStoryInteractable();
   if (storyIt) return { type: 'story', label: storyIt.label, action: storyIt.action };
 
@@ -465,7 +661,9 @@ function triggerContextAction() {
   const act = getCurrentContextAction();
   if (!act) return;
 
-  if (act.type === 'story') {
+  if (act.type === 'board_carriage') {
+    boardCarriage();
+  } else if (act.type === 'story') {
     act.action();
   } else if (act.type === 'sit_eavesdrop') {
     playerState.mode = 'sit';
@@ -534,6 +732,11 @@ window.addEventListener('keydown', (e) => {
   }
   if (k === 'e') {
     triggerContextAction();
+    return;
+  }
+  if (k === ' ' && carriage.riding) {
+    e.preventDefault();
+    finishCarriageRide();
     return;
   }
   if (k === ' ' && dialogueState.active) {
@@ -902,16 +1105,18 @@ function startPrologue() {
   // clip 1 = scene 1, the ordinary modern morning (glass cafe, steam, laughter);
   // clip 2 = scene 2, the silence after the cutoff (grey 『地域公式広報窓口』).
   // One scene per clip; the contrast is carried by the cut between them.
+  // Subtitles are fragments of the scene itself (a voice, a breath, an alert),
+  // never narration explaining the picture. Silence carries scene 2.
   playGeneratedVideo([
     { src: './assets/video/london-prologue-1.mp4', lines: [
       { at: 0.4, speaker: '店員', text: '「お待たせしました、ホットコーヒーです。いってらっしゃいませ！」' },
-      { at: 3.6, speaker: '', text: '晴れた朝。ガラス越しに、笑い合う会社員と新聞を広げる老人。当たり前の日常だ。' },
-      { at: 7.2, speaker: '', text: '湯気の立つ紙カップを一口飲んで、小さく息を吐く。……ふぅ。その吐息が終わる瞬間——' },
+      { at: 7.6, speaker: '', text: '……ふぅ。' },
     ] },
     { src: './assets/video/london-prologue-2.mp4', lines: [
-      { at: 0.4, speaker: '', text: '音が、吸い込まれるように途切れた。笑い声も、ニュースも、何も聞こえない。' },
-      { at: 3.8, speaker: '', text: '振り返ると、カフェが消えていた。曇りガラスの灰色の建物に『地域公式広報窓口』のプレート。' },
-      { at: 7.0, speaker: '会社員', text: '「何だその黒い飲み物は。カフェ？ 聞いたことがない。ここは昔から広報窓口だ」' },
+      { at: 6.8, speaker: '会社員', text: '「何だその黒い飲み物は。カフェ？ 聞いたことがない。ここは昔から広報窓口だ」' },
+    ] },
+    { src: './assets/video/london-prologue-3.mp4', lines: [
+      { at: 7.8, speaker: '', text: '『歴史改変波検知』' },
     ] },
   ], () => {
     sound.setSilence(true);
@@ -920,7 +1125,6 @@ function startPrologue() {
     recordFactWithToast('fact_modern_missing');
     // C-10/C-11: terminal alert, then the commander's briefing (storyboard lines).
     startDialogue([
-      L('端末', '『歴史改変波検知／タイムパトロール緊急通信』'),
       L('指令官', '応答しろ！ 歴史改変波を検知した。隊員であるお前はまだ、書き換わる前の記憶を保っているな？'),
       L('指令官', '現代の街から『カフェ』と『自由な報道』の系統が丸ごと消えかかっている。悪のタイムトラベラーが過去に潜入し、歴史の分岐点を歪めたんだ。'),
       L('指令官', '発生源は1675年12月のロンドン。市民がコーヒーを飲みながら商売や政治を語り合っていた『コーヒーハウス』を、イングランド国王チャールズ2世が閉鎖しようとした事件がある。'),
@@ -1413,6 +1617,137 @@ function nearestStoryInteractable() {
   return best;
 }
 
+// ---------------------------------------------------------------------------
+// Objective guidance: a soft golden pillar + label over the current story
+// target(s), and a "next" line with area, distance and direction arrow.
+// ---------------------------------------------------------------------------
+const objectiveMarkers = [];
+function makeMarkerLabel(text) {
+  const c = document.createElement('canvas');
+  c.width = 640; c.height = 96;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(24,17,10,0.78)';
+  g.beginPath(); g.roundRect(70, 14, 500, 66, 18); g.fill();
+  g.strokeStyle = 'rgba(230,180,92,0.95)'; g.lineWidth = 3; g.stroke();
+  g.fillStyle = '#ffe9bd'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center';
+  g.fillText(text, 320, 59, 480);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  sp.scale.set(4.6, 0.69, 1);
+  sp.position.y = 3.6;
+  sp.renderOrder = 20;
+  return sp;
+}
+for (let i = 0; i < 3; i++) {
+  const grp = new THREE.Group();
+  const pillar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 0.85, 8, 18, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffc95e, transparent: true, opacity: 0.16,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+  );
+  pillar.position.y = 4;
+  grp.add(pillar);
+  const diamond = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.34),
+    new THREE.MeshStandardMaterial({ color: 0xffc95e, emissive: 0xa86f14, roughness: 0.3 })
+  );
+  diamond.position.y = 2.75;
+  grp.add(diamond);
+  grp.visible = false;
+  scene.add(grp);
+  objectiveMarkers.push({ grp, diamond, label: null, labelText: '' });
+}
+
+function currentObjectiveTargets() {
+  if (story.phase === 'slots' && story.slot === 1) {
+    return [{ pos: new THREE.Vector3(0, 0, 1.5), label: 'コーヒーハウスに入る' }];
+  }
+  if (story.phase === 'slots' && story.slot === 0) return [];
+  return getStoryInteractables()
+    .filter((it) => !it.id.startsWith('talk_') && !it.id.startsWith('free_'))
+    .slice(0, 3)
+    .map((it) => ({ pos: it.pos, label: it.label.replace(/^\[E\]\s*/, '') }));
+}
+
+let markerTimer = 0;
+function updateObjectiveGuidance(dt, now) {
+  for (const m of objectiveMarkers) {
+    if (m.grp.visible) {
+      m.diamond.rotation.y += dt * 2.4;
+      m.diamond.position.y = 2.75 + Math.sin(now * 0.003) * 0.16;
+    }
+  }
+  markerTimer -= dt;
+  if (markerTimer > 0) return;
+  markerTimer = 0.4;
+  const targets = dialogueState.active || cine.active ? [] : currentObjectiveTargets();
+  objectiveMarkers.forEach((m, i) => {
+    const t = targets[i];
+    if (!t) { m.grp.visible = false; return; }
+    m.grp.visible = true;
+    m.grp.position.set(t.pos.x, 0, t.pos.z);
+    if (m.labelText !== t.label) {
+      if (m.label) { m.grp.remove(m.label); m.label.material.map.dispose(); m.label.material.dispose(); }
+      m.label = makeMarkerLabel(t.label);
+      m.labelText = t.label;
+      m.grp.add(m.label);
+    }
+  });
+  const el = document.getElementById('objective-next');
+  if (!el) return;
+  if (!targets.length) { el.textContent = ''; return; }
+  const t = targets
+    .map((x) => ({ ...x, d: playerState.pos.distanceTo(x.pos) }))
+    .sort((a, b) => a.d - b.d)[0];
+  let areaName = '';
+  let bestD = Infinity;
+  for (const a of Object.values(AREAS)) {
+    if (a.id === 'modern') continue;
+    const d = Math.hypot(t.pos.x - a.center.x, t.pos.z - a.center.z);
+    if (d < bestD) { bestD = d; areaName = a.name; }
+  }
+  const bearing = Math.atan2(t.pos.x - playerState.pos.x, t.pos.z - playerState.pos.z);
+  let rel = bearing - (camState.yaw + Math.PI);
+  while (rel > Math.PI) rel -= Math.PI * 2;
+  while (rel < -Math.PI) rel += Math.PI * 2;
+  const arrows = ['↑', '↖', '←', '↙', '↓', '↘', '→', '↗'];
+  const arrow = arrows[Math.round(rel / (Math.PI / 4)) & 7];
+  el.textContent = t.d < 3.2
+    ? `次：${t.label}（目の前）`
+    : `次：${arrow} ${t.label}（${areaName}・約${Math.round(t.d)}m）`;
+}
+
+// Ledger desk at the wharf so the slot-4 target is a visible object, not a point.
+{
+  const desk = new THREE.Group();
+  desk.position.set(-14, 0, 80.5);
+  desk.rotation.y = 0.5;
+  const wood = new THREE.MeshStandardMaterial({ color: 0x4a3421, roughness: 0.9 });
+  const paper = new THREE.MeshStandardMaterial({ color: 0xf2e6c8, roughness: 0.95 });
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.09, 0.95), wood);
+  top.position.y = 0.92; top.castShadow = true; desk.add(top);
+  for (const [lx, lz] of [[-0.75, -0.38], [0.75, -0.38], [-0.75, 0.38], [0.75, 0.38]]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.92, 0.09), wood);
+    leg.position.set(lx, 0.46, lz); desk.add(leg);
+  }
+  for (const sx of [-1, 1]) {
+    const page = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.025, 0.72), paper);
+    page.position.set(sx * 0.27, 1.0, 0);
+    page.rotation.z = sx * -0.1;
+    desk.add(page);
+  }
+  const ink = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.1, 10),
+    new THREE.MeshStandardMaterial({ color: 0x1c1c22, roughness: 0.4 }));
+  ink.position.set(0.68, 1.02, 0.28); desk.add(ink);
+  const lampPost = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.5, 8), wood);
+  lampPost.position.set(-0.95, 0.75, -0.3); desk.add(lampPost);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10),
+    new THREE.MeshStandardMaterial({ color: 0xffd98a, emissive: 0xcc8a2a, emissiveIntensity: 1.6 }));
+  lamp.position.set(-0.95, 1.58, -0.3); desk.add(lamp);
+  scene.add(desk);
+}
+
 
 // ---------------------------------------------------------------------------
 // QA / Debug Panel (?debug=1 ONLY)
@@ -1553,6 +1888,7 @@ async function init() {
         missed: [...story.missed], ending: story.ending,
         witness: story.witness.size, patrol: story.patrolVisited.size,
         dialogueActive: dialogueState.active, cinematic: cine.active, cinematicName: cine.name,
+        carriage: { stand: carriage.stand, riding: carriage.riding, x: +carriage.pos.x.toFixed(1), z: +carriage.pos.z.toFixed(1) },
         choices: dialogueState.script?.[dialogueState.index]?.choices?.length || 0,
       },
       drawCalls: renderer.info.render.calls,
@@ -1564,6 +1900,7 @@ async function init() {
       resolveCollisions(playerState.pos, playerState.radius);
     },
     triggerContextAction,
+    carriage,
     story,
     teleportArea: (id) => { const a = AREAS[id]; if (a) teleport(a.center.x, a.center.z + 8, 0); },
     setCamYaw: (yaw) => { camState.yaw = yaw; },
@@ -1586,7 +1923,8 @@ async function init() {
     if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
     if (keys.has('d') || keys.has('arrowright')) ix += 1;
 
-    const moving = (ix * ix + iz * iz) > 0.02 && !notebook.isOpen && !dialogueState.active && !cine.active;
+    const dashing = keys.has('shift') || Math.hypot(touchInput.moveX, touchInput.moveY) > 0.92;
+    const moving = (ix * ix + iz * iz) > 0.02 && !notebook.isOpen && !dialogueState.active && !cine.active && !carriage.riding;
 
     if (moving) {
       if (playerState.mode === 'sit') {
@@ -1605,8 +1943,9 @@ async function init() {
       const worldX = nx * cosY + nz * sinY;
       const worldZ = -nx * sinY + nz * cosY;
 
-      playerState.pos.x += worldX * playerState.moveSpeed * moveDt;
-      playerState.pos.z += worldZ * playerState.moveSpeed * moveDt;
+      const speed = playerState.moveSpeed * (dashing ? 1.95 : 1);
+      playerState.pos.x += worldX * speed * moveDt;
+      playerState.pos.z += worldZ * speed * moveDt;
       resolveCollisions(playerState.pos, playerState.radius);
 
       const targetYaw = Math.atan2(worldX, worldZ);
@@ -1615,7 +1954,7 @@ async function init() {
       while (diff < -Math.PI) diff += Math.PI * 2;
       playerState.rotY += diff * Math.min(1, dt * 12);
 
-      playerState.walkPhase += dt * 10.5;
+      playerState.walkPhase += dt * (dashing ? 16.5 : 10.5);
       sound.playFootstep(playerState.indoors ? 'wood' : 'stone');
     }
 
@@ -1695,6 +2034,8 @@ async function init() {
       instLodCounts = summary;
     }
 
+    updateCarriage(dt);
+    updateObjectiveGuidance(dt, now);
     npcSystem.update(dt, playerState.pos, camera);
 
     // Update QA panel if ?debug=1

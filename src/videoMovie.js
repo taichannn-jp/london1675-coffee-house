@@ -30,10 +30,17 @@ function ensureOverlay() {
     #gen-video-overlay video{width:100%;height:100%;object-fit:cover}
     #gen-video-overlay .gv-bar{position:absolute;left:0;right:0;height:8vh;background:#000;z-index:2}
     #gen-video-overlay .gv-top{top:0}#gen-video-overlay .gv-bottom{bottom:0}
-    #gen-video-sub{position:absolute;left:50%;transform:translateX(-50%);bottom:10vh;width:min(760px,92vw);
-      background:rgba(5,8,14,.72);color:#f5efe2;padding:12px 18px;border-radius:8px;z-index:3;
-      font-size:clamp(14px,2.2vw,19px);line-height:1.55;text-align:center}
-    #gen-video-sub .gv-speaker{display:block;font-size:.78em;letter-spacing:.12em;color:#d8b46a;margin-bottom:2px}
+    #gen-video-sub{position:absolute;left:50%;transform:translateX(-50%);bottom:9.5vh;width:min(760px,92vw);
+      color:#f5efe2;z-index:3;text-align:center;pointer-events:none;
+      font-size:clamp(14px,2vw,18px);line-height:1.5;letter-spacing:.04em;
+      text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 14px rgba(0,0,0,.8);opacity:0;transition:opacity .6s}
+    #gen-video-sub.on{opacity:1}
+    #gen-video-sub .gv-speaker{font-size:.8em;letter-spacing:.14em;color:#d8b46a;margin-right:.7em}
+    #gen-video-start{position:absolute;inset:0;z-index:5;display:none;flex-direction:column;gap:14px;
+      align-items:center;justify-content:center;background:#000;color:#f5efe2;cursor:pointer}
+    #gen-video-start.on{display:flex}
+    #gen-video-start .gv-start-main{font-size:clamp(18px,3vw,26px);letter-spacing:.3em;text-indent:.3em}
+    #gen-video-start .gv-start-sub{font-size:13px;opacity:.65;letter-spacing:.18em}
     #gen-video-skip{position:absolute;right:18px;bottom:calc(8vh + 14px);z-index:4;background:rgba(255,255,255,.14);
       color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:7px 16px;font-size:13px;cursor:pointer}
     #gen-video-title{position:absolute;left:50%;transform:translateX(-50%);top:11vh;z-index:3;color:#f5efe2;
@@ -49,7 +56,8 @@ function ensureOverlay() {
     <div class="gv-bar gv-top"></div><div class="gv-bar gv-bottom"></div>
     <div id="gen-video-title"><div class="t1"></div><div class="t2"></div></div>
     <div id="gen-video-sub"></div>
-    <button id="gen-video-skip" type="button">スキップ (Space / Esc)</button>`;
+    <button id="gen-video-skip" type="button">スキップ (Space / Esc)</button>
+    <div id="gen-video-start"><div class="gv-start-main">タップして開始</div><div class="gv-start-sub">音が出ます</div></div>`;
   document.body.appendChild(el);
   overlay = {
     el,
@@ -58,6 +66,7 @@ function ensureOverlay() {
     skip: el.querySelector('#gen-video-skip'),
     title1: el.querySelector('#gen-video-title .t1'),
     title2: el.querySelector('#gen-video-title .t2'),
+    start: el.querySelector('#gen-video-start'),
   };
   return overlay;
 }
@@ -74,6 +83,7 @@ export function playGeneratedVideo(clips, onDone) {
   const cleanup = () => {
     clearInterval(raf);
     o.video.pause();
+    o.start.classList.remove('on');
     o.el.classList.remove('on');
     window.removeEventListener('keydown', onKey, true);
     o.skip.removeEventListener('click', skipAll);
@@ -89,6 +99,15 @@ export function playGeneratedVideo(clips, onDone) {
   window.addEventListener('keydown', onKey, true);
   o.skip.addEventListener('click', skipAll);
   o.el.addEventListener('click', onTap);
+  let started = false;
+  const begin = (e) => {
+    e?.stopPropagation?.();
+    if (started || finished) return;
+    started = true;
+    o.start.classList.remove('on');
+    playClip();
+  };
+  o.start.addEventListener('click', begin);
 
   const playClip = async () => {
     if (finished) return;
@@ -100,7 +119,7 @@ export function playGeneratedVideo(clips, onDone) {
     o.sub.innerHTML = '';
     o.video.src = await resolveVideoUrl(clip.src);
     o.video.currentTime = 0;
-    o.video.muted = true; // autoplay-safe; story is carried by subtitles
+    o.video.muted = false; // tap-to-start gesture above unlocks sound
     o.video.play().catch(() => { o.video.muted = true; o.video.play().catch(() => {}); });
     const startWall = performance.now();
     const tick = () => {
@@ -113,7 +132,7 @@ export function playGeneratedVideo(clips, onDone) {
       const html = cur
         ? `${cur.speaker ? `<span class="gv-speaker">${cur.speaker}</span>` : ''}${cur.text}`
         : '';
-      if (o.sub.innerHTML !== html) o.sub.innerHTML = html;
+      if (o.sub.innerHTML !== html) { o.sub.innerHTML = html; o.sub.classList.toggle('on', !!html); }
       if (o.video.ended || wall > 11 || (o.video.duration && o.video.currentTime >= o.video.duration - 0.05)) {
         idx += 1; playClip(); return;
       }
@@ -121,5 +140,6 @@ export function playGeneratedVideo(clips, onDone) {
     raf = setInterval(tick, 120);
   };
   o.video.onerror = () => { idx += 1; playClip(); };
-  playClip();
+  o.start.classList.add('on');
+  window.__genVideoState = { playing: true, clip: 0, waitingStart: true };
 }
