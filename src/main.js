@@ -7,6 +7,7 @@ import { loadAndBuildWorld } from './worldBuilder.js';
 import { NPCSystem, applyCharacterPose } from './npcBubble.js';
 import { createThreeLOD } from './worldBuilder.js';
 import { AREAS, SLOTS, CHARACTERS, CHARACTER_PLACEMENT, ENDINGS, slotLabel } from './story.js';
+import { playGeneratedVideo } from './videoMovie.js';
 
 /**
  * 1675 London Phase 1 — Main Application
@@ -897,45 +898,36 @@ function startPrologue() {
   setLighting('modern');
   teleport(-5.5, -164, -Math.PI / 2);
   updateObjective();
-  const commsCam = [-2.5, 2.0, -160.5], commsLook = [-8, 1.6, -167];
-  playCinematic('prologue_daily', [
-    { cam: [7, 3.2, -155], look: [-10, 2, -168], dur: 4.5, speaker: '',
-      text: '晴れた現代の朝。車の音、歩行者の笑い声、街頭ビジョンから流れる朝のニュース。いつもの交差点だ。' },
-    { cam: [-3.5, 2.0, -162], look: [-9.5, 1.3, -168], dur: 4.5, speaker: 'カフェの客',
-      text: '「昨日の政治ニュース、見た？」「見た見た。あれはひどいよな」——隣の席で、二人が笑いながら話している。' },
-    { cam: [3, 2.4, -169], look: [12.9, 6.2, -176], dur: 4.0, speaker: '街頭ビジョン',
-      text: '「おはようございます。本日のニュースです」焙煎の湯気と、新聞のインクの匂い。当たり前の朝。' },
-    { cam: [-2, 1.9, -161], look: [-11, 2.2, -168], dur: 4.5, speaker: '',
-      text: 'テイクアウトのコーヒーを一口飲んで、小さく一息つく。その吐息が終わる瞬間——音が、ぷつりと途切れた。',
-      onStart: () => {
-        sound.setSilence(true);
-        if (worldData?.districts.modernAlive) worldData.districts.modernAlive.visible = false;
-        if (worldData?.districts.modernChanged) worldData.districts.modernChanged.visible = true;
-        setLighting('modern');
-        scene.background.setHex(0x767d84); scene.fog.color.setHex(0x767d84);
-      } },
-    { cam: [-2, 2.0, -162], look: [-11, 2.6, -168], dur: 4.5, speaker: '',
-      text: 'さっきまでいたカフェが消えている。曇りガラスの灰色の建物——「地域公式広報窓口」。手の紙カップのロゴと湯気が、薄れていく。' },
-    { cam: [3, 2.4, -169], look: [12.9, 6.2, -176], dur: 4.0, speaker: '',
-      text: '街頭ビジョンのニュースも消え、白地に黒文字の「本日の公式通達」だけが切り替わっている。通行人は全員、無言で前だけを見て歩いている。' },
-    { cam: commsCam, look: commsLook, dur: 4.5, speaker: '通りかかった会社員',
-      text: '「すみません、ここのカフェって……」「何だその黒い飲み物は。カフェ？ 聞いたことがない。ここは昔から広報窓口だ」' },
-    { cam: commsCam, look: commsLook, dur: 3.6, title: 'タイムパトロール本部', subtitle: '緊急通信', alert: true,
-      speaker: '指令官', text: '応答しろ！ 歴史改変波を検知した。お前はまだ改変前の記憶を保っているな？',
-      onStart: () => sound.playAlarm() },
-    { cam: commsCam, look: commsLook, dur: 5.0, speaker: '指令官',
-      text: '現代の街から「カフェ」と「自由な報道」の系統が丸ごと消えかかっている。悪のタイムトラベラーが過去に潜り、歴史の分岐点を歪めたんだ。' },
-    { cam: commsCam, look: commsLook, dur: 5.5, speaker: '指令官',
-      text: '発生源は1675年12月のロンドン。当時、市民がコーヒーを飲みながら商売や政治を語り合っていた「コーヒーハウス」という店を、イングランド国王チャールズ2世が閉鎖しようとした事件がある。' },
-    { cam: commsCam, look: commsLook, dur: 5.5, speaker: '指令官',
-      text: '本来なら市民と商人の反発で閉鎖は撤回されるはずだった。だが干渉者の工作で、あと5日後に全面閉鎖が強行される流れへ傾いている。それが定着すれば、現代のカフェもニュースも永遠に戻らない。' },
-    { cam: commsCam, look: commsLook, dur: 5.0, speaker: '指令官',
-      text: '今から当時の服装と調査手帳を支給し、1675年ロンドンの波止場へ転送する。干渉者が裏で何を仕掛けたのかを暴き、5日後の王の決断に間に合わせろ！' },
+  // Generated-video prologue (2026-12-12 remake, per storyboard C-01..C-12):
+  // clip 1 = scene 1, the ordinary modern morning (glass cafe, steam, laughter);
+  // clip 2 = scene 2, the silence after the cutoff (grey 『地域公式広報窓口』).
+  // One scene per clip; the contrast is carried by the cut between them.
+  playGeneratedVideo([
+    { src: './assets/video/london-prologue-1.mp4', lines: [
+      { at: 0.4, speaker: '店員', text: '「お待たせしました、ホットコーヒーです。いってらっしゃいませ！」' },
+      { at: 3.6, speaker: '', text: '晴れた朝。ガラス越しに、笑い合う会社員と新聞を広げる老人。当たり前の日常だ。' },
+      { at: 7.2, speaker: '', text: '湯気の立つ紙カップを一口飲んで、小さく息を吐く。……ふぅ。その吐息が終わる瞬間——' },
+    ] },
+    { src: './assets/video/london-prologue-2.mp4', lines: [
+      { at: 0.4, speaker: '', text: '音が、吸い込まれるように途切れた。笑い声も、ニュースも、何も聞こえない。' },
+      { at: 3.8, speaker: '', text: '振り返ると、カフェが消えていた。曇りガラスの灰色の建物に『地域公式広報窓口』のプレート。' },
+      { at: 7.0, speaker: '会社員', text: '「何だその黒い飲み物は。カフェ？ 聞いたことがない。ここは昔から広報窓口だ」' },
+    ] },
   ], () => {
+    sound.setSilence(true);
+    if (worldData?.districts.modernAlive) worldData.districts.modernAlive.visible = false;
+    if (worldData?.districts.modernChanged) worldData.districts.modernChanged.visible = true;
     recordFactWithToast('fact_modern_missing');
+    // C-10/C-11: terminal alert, then the commander's briefing (storyboard lines).
     startDialogue([
-      L('端末', '転送を承認しますか。', { choices: [
-        { label: '承認して、1675年へ転送する', lines: [L('', '承認した。灰色の街が、白い川霧と光の粒子へ溶けていく——。')] },
+      L('端末', '『歴史改変波検知／タイムパトロール緊急通信』'),
+      L('指令官', '応答しろ！ 歴史改変波を検知した。隊員であるお前はまだ、書き換わる前の記憶を保っているな？'),
+      L('指令官', '現代の街から『カフェ』と『自由な報道』の系統が丸ごと消えかかっている。悪のタイムトラベラーが過去に潜入し、歴史の分岐点を歪めたんだ。'),
+      L('指令官', '発生源は1675年12月のロンドン。市民がコーヒーを飲みながら商売や政治を語り合っていた『コーヒーハウス』を、イングランド国王チャールズ2世が閉鎖しようとした事件がある。'),
+      L('指令官', '本来なら市民と商人の反発で閉鎖は撤回されるはずだった。だが干渉者の工作で、あと5日後に全面閉鎖が強行される流れへ傾いている。'),
+      L('指令官', '当時の服装と調査手帳を転送装備にセットした。1675年ロンドンの波止場へ跳べ！ 干渉者が裏で何を仕掛けたのかを暴き、5日後の王の決断に間に合わせろ！'),
+      L('端末', '『1675年ロンドンへ転送承認』', { choices: [
+        { label: '転送を承認する', lines: [L('', '承認した。灰色の街が、白い川霧と光の粒子へ溶けていく——。')] },
       ] }),
     ], () => fadeTo(startWharfPrologue));
   });
