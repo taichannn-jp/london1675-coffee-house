@@ -30,22 +30,29 @@ export const FACT_CATALOG = {
 };
 
 export const CAUSAL_LINKS = [
-  { id:'link_rumor_made', pair:['fact_false_rumor','fact_cargo_intact'], title:'作られた噂', insight:'船は沈んでいない。偽相場は事故ではなく、誰かが意図して流した噂だった。' },
-  { id:'link_coffeehouse_double_face', pair:['fact_merchant_fear','fact_publisher_rumor'], title:'貿易網の陰で流れた偽相場', insight:'商人が守りたい情報網は、同時に昨晩の偽相場が流れた現場でもあった。大義の陰で仲間内の不正がかばわれている。' },
-  { id:'link_proclamation_vs_rumor', pair:['fact_proclamation','fact_broadsheet'], title:'閉鎖の口実と扇動の連鎖', insight:'王室は混乱を理由に閉鎖を迫るが、その混乱自体が偽相場の操作と煽動で増幅されている。' },
-  { id:'link_merchant_bankruptcy', pair:['fact_merchant_fear','fact_counter_bankrupt'], title:'競争相手を潰した偽相場', insight:'小商人が破産し大商人が得をしたという証言と、商人の歯切れの悪さが一致する。' },
-  { id:'link_ledger_proof', pair:['fact_ledger','fact_counter_bankrupt'], title:'ライバル潰しの証拠', insight:'帳簿と証言が、破産の裏で得をした者の正体を裏付けた。商人を追及できる。' },
-  { id:'link_funding_broadsheet', pair:['fact_publisher_funding','fact_broadsheet'], title:'煽動への資金', insight:'匿名ビラと号外の煽動には、裏で資金が流れていた。発行者を追及できる。' },
-  { id:'link_funding_arrest', pair:['fact_publisher_funding','fact_arrest_list'], title:'資金と逮捕リスト', insight:'発行者への資金と、治安責任者の逮捕リスト。混乱を煽る側と取り締まる側が、互いの口実を作り合っている。' },
-  { id:'link_husband_truth', pair:['fact_husband_job','fact_wife_claim'], title:'訴えと実態の食い違い', insight:'「入り浸って家庭が壊れた」という訴えと、仕事を探す夫の実態が食い違う。妻を追及できる。' },
-  { id:'link_petition_plot', pair:['fact_wife_bargain','fact_security_claim'], title:'嘆願書の仕掛け', insight:'生活費と引き換えの嘆願書は、閉鎖論を後押しするために仕掛けられたものだった。' },
-  { id:'link_security_ambition', pair:['fact_security_claim','fact_arrest_list'], title:'治安の名を借りた権力', insight:'「内戦防止」の主張の裏で、政敵の逮捕リストが用意されていた。' },
-  { id:'link_strange_man_rumor', pair:['fact_strange_man','fact_false_rumor'], title:'暴動へ向けられた怒り', insight:'偽相場は偶然広がったのではない。見慣れない男が荷役夫の怒りを、王のいる波止場へ向けていた。' },
-  { id:'link_funding_strange', pair:['fact_publisher_funding','fact_strange_man'], title:'同じ手口の工作', insight:'資金の受け渡しと偽相場の扇動。どちらも「街の対立に油を注ぐ」同じ手口だった。' },
-  { id:'link_letter_arrest', pair:['fact_false_letter','fact_arrest_list'], title:'偽密告と逮捕の口実', insight:'偽の密告書が、逮捕リストを「内戦防止」の名で正当化していた。' },
-  { id:'link_interferer_all', pair:['fact_interferer_route','fact_false_letter'], title:'干渉者の全体像', insight:'偽相場、資金、偽密告書。3つの工作は一人の干渉者によるものだった。だが止めても、人々の恐怖と欲は消えない。' },
-  { id:'link_king_balance', pair:['fact_king_fear','fact_merchant_fear'], title:'王の板挟み', insight:'集会への恐怖と、商人の税への依存。王の判断は、恐怖と財政の板挟みの中で揺れている。' },
+  { id:'link_rumor_made', pair:['fact_false_rumor','fact_cargo_intact'], rel:'contradiction', title:'作られた噂', insight:'船は沈んでいない。偽相場は事故ではなく、誰かが意図して流した噂だった。' },
+  { id:'link_coffeehouse_double_face', pair:['fact_merchant_fear','fact_publisher_rumor'], rel:'proof', title:'貿易網の陰で流れた偽相場', insight:'商人が守りたい情報網は、同時に昨晩の偽相場が流れた現場でもあった。大義の陰で仲間内の不正がかばわれている。' },
+  { id:'link_proclamation_vs_rumor', pair:['fact_proclamation','fact_broadsheet'], rel:'cause', from:'fact_broadsheet', to:'fact_proclamation', title:'閉鎖の口実と扇動の連鎖', insight:'王室は混乱を理由に閉鎖を迫るが、その混乱自体が偽相場の操作と煽動で増幅されている。' },
+  { id:'link_merchant_bankruptcy', pair:['fact_merchant_fear','fact_counter_bankrupt'], rel:'proof', title:'競争相手を潰した偽相場', insight:'小商人が破産し大商人が得をしたという証言と、商人の歯切れの悪さが一致する。' },
+  { id:'link_ledger_proof', pair:['fact_ledger','fact_counter_bankrupt'], rel:'proof', title:'ライバル潰しの証拠', insight:'帳簿と証言が、破産の裏で得をした者の正体を裏付けた。商人を追及できる。' },
+  { id:'link_funding_broadsheet', pair:['fact_publisher_funding','fact_broadsheet'], rel:'cause', from:'fact_publisher_funding', to:'fact_broadsheet', title:'煽動への資金', insight:'匿名ビラと号外の煽動には、裏で資金が流れていた。発行者を追及できる。' },
+  { id:'link_funding_arrest', pair:['fact_publisher_funding','fact_arrest_list'], rel:'cause', from:'fact_publisher_funding', to:'fact_arrest_list', title:'資金と逮捕リスト', insight:'発行者への資金と、治安責任者の逮捕リスト。混乱を煽る側と取り締まる側が、互いの口実を作り合っている。' },
+  { id:'link_husband_truth', pair:['fact_husband_job','fact_wife_claim'], rel:'contradiction', title:'訴えと実態の食い違い', insight:'「入り浸って家庭が壊れた」という訴えと、仕事を探す夫の実態が食い違う。妻を追及できる。' },
+  { id:'link_petition_plot', pair:['fact_wife_bargain','fact_security_claim'], rel:'proof', title:'嘆願書の仕掛け', insight:'生活費と引き換えの嘆願書は、閉鎖論を後押しするために仕掛けられたものだった。' },
+  { id:'link_security_ambition', pair:['fact_security_claim','fact_arrest_list'], rel:'contradiction', title:'治安の名を借りた権力', insight:'「内戦防止」の主張の裏で、政敵の逮捕リストが用意されていた。' },
+  { id:'link_strange_man_rumor', pair:['fact_strange_man','fact_false_rumor'], rel:'cause', from:'fact_strange_man', to:'fact_false_rumor', title:'暴動へ向けられた怒り', insight:'偽相場は偶然広がったのではない。見慣れない男が荷役夫の怒りを、王のいる波止場へ向けていた。' },
+  { id:'link_funding_strange', pair:['fact_publisher_funding','fact_strange_man'], rel:'same', title:'同じ手口の工作', insight:'資金の受け渡しと偽相場の扇動。どちらも「街の対立に油を注ぐ」同じ手口だった。' },
+  { id:'link_letter_arrest', pair:['fact_false_letter','fact_arrest_list'], rel:'cause', from:'fact_false_letter', to:'fact_arrest_list', title:'偽密告と逮捕の口実', insight:'偽の密告書が、逮捕リストを「内戦防止」の名で正当化していた。' },
+  { id:'link_interferer_all', pair:['fact_interferer_route','fact_false_letter'], rel:'same', title:'干渉者の全体像', insight:'偽相場、資金、偽密告書。3つの工作は一人の干渉者によるものだった。だが止めても、人々の恐怖と欲は消えない。' },
+  { id:'link_king_balance', pair:['fact_king_fear','fact_merchant_fear'], rel:'contradiction', title:'王の板挟み', insight:'集会への恐怖と、商人の税への依存。王の判断は、恐怖と財政の板挟みの中で揺れている。' },
 ];
+
+export const RELATIONS = {
+  cause: '原因 → 結果',
+  contradiction: '矛盾している',
+  proof: '裏付けになる',
+  same: '同じ手口・同じ相手',
+};
 
 export class NotebookSystem {
   constructor({ sound, statsEngine, onStateChange, onConnect }) {
@@ -67,6 +74,9 @@ export class NotebookSystem {
     this.hintEl = document.getElementById('notebook-hint');
     this.badgeEl = document.getElementById('notebook-badge');
     this.goalBannerEl = document.getElementById('notebook-goal-banner');
+    this.boardEl = document.querySelector('.notebook-board');
+    this.drag = null; // { fromId, pathEl }
+    this.pendingPair = null; // { a, b } waiting for relation choice
 
     this._bindEvents();
     this.render();
@@ -113,6 +123,12 @@ export class NotebookSystem {
     return this.getAvailableGlowPairs().some((l) => l.pair.includes(factId));
   }
 
+  // A fact with an unconnected partner somewhere shows only a '？' hole mark:
+  // the player knows a connection exists, not which card it leads to.
+  hasHole(factId) {
+    return this.getAvailableGlowPairs().some((l) => l.pair.includes(factId));
+  }
+
   selectFact(factId) {
     if (!this.hasFact(factId)) return { status: 'missing' };
 
@@ -138,8 +154,32 @@ export class NotebookSystem {
         ((l.pair[0] === firstId && l.pair[1] === factId) ||
           (l.pair[1] === firstId && l.pair[0] === factId))
     );
+    return this._resolvePair(firstId, factId, match, null);
+  }
 
+  // Player interpretation: pair + relation kind (+ direction for cause).
+  tryConnect(aId, bId, rel) {
+    const match = CAUSAL_LINKS.find(
+      (l) => !this.connectedIds.includes(l.id) &&
+        ((l.pair[0] === aId && l.pair[1] === bId) || (l.pair[1] === aId && l.pair[0] === bId))
+    );
+    return this._resolvePair(aId, bId, match, rel);
+  }
+
+  _resolvePair(firstId, factId, match, rel) {
+
+    if (match && rel && match.rel !== rel) {
+      this.transientHint = 'この2つには、つながりがありそうだ。だが関係の読みが違う。矢印の意味を考え直そう。';
+      this.render();
+      return { status: 'wrong_relation', link: match };
+    }
+    if (match && rel === 'cause' && match.from && (match.from !== firstId || match.to !== factId)) {
+      this.transientHint = '原因と結果が逆だ。矢印は、原因の記録から結果の記録へ引こう。';
+      this.render();
+      return { status: 'wrong_direction', link: match };
+    }
     if (match) {
+      this.transientHint = null;
       this.connectedIds.push(match.id);
       this.sound?.playConnect();
       this.render();
@@ -150,7 +190,7 @@ export class NotebookSystem {
 
     // Wrong or already connected pair — gentle feedback, no penalty
     if (this.hintEl) {
-      this.hintEl.textContent = 'この2つは直接のつながりが薄いようだ。金色に光る項目同士を結んでみよう。';
+      this.transientHint = 'この2つの間には、直接のつながりが見えない。記録の文面を読み返そう。';
     }
     this.render();
     return { status: 'no_link' };
@@ -190,7 +230,7 @@ export class NotebookSystem {
     const summary = this.getSummary();
     if (this.badgeEl) {
       const glow = summary.glowPairCount > 0 ? '!' : '';
-      this.badgeEl.textContent = `${summary.factCount}/${summary.totalFacts}${glow ? '・結べる!' : ''}`;
+      this.badgeEl.textContent = `${summary.factCount}/${summary.totalFacts}${glow ? '・？あり' : ''}`;
       this.badgeEl.classList.toggle('has-glow', summary.glowPairCount > 0);
     }
 
@@ -199,15 +239,15 @@ export class NotebookSystem {
     }
 
     if (this.hintEl) {
-      if (this.selectedId) {
+      if (this.transientHint) {
+        this.hintEl.textContent = this.transientHint;
+      } else if (this.selectedId) {
         const title = FACT_CATALOG[this.selectedId]?.title ?? '';
         this.hintEl.textContent = `「${title}」を選択中 — 結びたいもう1枚の記録を選ぼう。`;
-      } else if (summary.glowPairCount > 0) {
-        this.hintEl.textContent = '金色に光る2つの記録を順に選ぶと、背後にあるつながりが浮かび上がる。';
       } else if (summary.factCount === 0) {
         this.hintEl.textContent = 'まだ記録はない。広場の張り紙や店内の会話に近づいて耳を傾けよう。';
       } else {
-        this.hintEl.textContent = '集めた事実が増えると、関連し合う記録が金色に光り始める。';
+        this.hintEl.textContent = '記録から記録へ矢印を引いて、関係を選ぼう。「？」の付いた記録には、まだ結んでいない相手がいる。';
       }
     }
 
@@ -236,7 +276,6 @@ export class NotebookSystem {
           card.className = 'fact-card';
           card.dataset.factId = id;
           if (this.selectedId === id) card.classList.add('selected');
-          if (this.isGlowingFact(id)) card.classList.add('glowing');
 
           const isConnected = this.connectedIds.some((cid) =>
             CAUSAL_LINKS.find((l) => l.id === cid)?.pair.includes(id)
@@ -244,17 +283,18 @@ export class NotebookSystem {
           if (isConnected) card.classList.add('connected');
 
           card.innerHTML = `
+            ${this.hasHole(id) ? '<span class="fact-hole" title="まだ結んでいない相手がいる">？</span>' : ''}
             <div class="fact-source">${fact.source}</div>
             <div class="fact-title">${fact.title}</div>
             <div class="fact-body">${fact.summary}</div>
           `;
-          card.addEventListener('click', () => this.selectFact(id));
+          this._bindCardDrag(card, id);
           this.cardsEl.appendChild(card);
         }
       }
     }
 
-    if (this.svgEl) this.svgEl.innerHTML = '';
+    this._drawArrows();
 
     if (this.insightsEl) {
       this.insightsEl.innerHTML = '';
@@ -263,12 +303,132 @@ export class NotebookSystem {
         if (!link) continue;
         const box = document.createElement('div');
         box.className = 'insight-card';
+        const a = FACT_CATALOG[link.from || link.pair[0]];
+        const b = FACT_CATALOG[link.to || link.pair[1]];
         box.innerHTML = `
-          <div class="insight-title">因果の発見：${link.title}</div>
+          <div class="insight-chain">「${a.title}」<span class="insight-rel">― ${RELATIONS[link.rel]} ―</span>「${b.title}」</div>
+          <div class="insight-title">${link.title}</div>
           <div class="insight-body">${link.insight}</div>
         `;
         this.insightsEl.appendChild(box);
       }
+    }
+  }
+
+  _cardCenter(id) {
+    const el = this.cardsEl?.querySelector(`[data-fact-id="${id}"]`);
+    if (!el || !this.boardEl) return null;
+    return { x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2, el };
+  }
+
+  _arrowPath(x1, y1, x2, y2) {
+    const mx = (x1 + x2) / 2;
+    const bend = Math.max(24, Math.abs(y2 - y1) * 0.35);
+    return `M ${x1} ${y1} C ${mx} ${y1 - bend}, ${mx} ${y2 + bend}, ${x2} ${y2}`;
+  }
+
+  _drawArrows() {
+    if (!this.svgEl || !this.boardEl) return;
+    const draw = () => {
+      const w = Math.max(this.boardEl.scrollWidth, this.boardEl.clientWidth);
+      const h = Math.max(this.boardEl.scrollHeight, this.boardEl.clientHeight);
+      this.svgEl.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      this.svgEl.style.width = w + 'px';
+      this.svgEl.style.height = h + 'px';
+      let html = `<defs><marker id="nb-arrowhead" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+        <path d="M0,0 L9,4.5 L0,9 z" fill="#8c2d19"/></marker></defs>`;
+      for (const linkId of this.connectedIds) {
+        const link = CAUSAL_LINKS.find((l) => l.id === linkId);
+        if (!link) continue;
+        const a = this._cardCenter(link.from || link.pair[0]);
+        const b = this._cardCenter(link.to || link.pair[1]);
+        if (!a || !b) continue;
+        const d = this._arrowPath(a.x, a.y, b.x, b.y);
+        html += `<path d="${d}" fill="none" stroke="#8c2d19" stroke-width="2.4" stroke-linecap="round" marker-end="url(#nb-arrowhead)" opacity="0.88"/>`;
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        html += `<text x="${mx}" y="${my - 5}" text-anchor="middle" font-size="11" fill="#6f1f10"
+          style="paint-order:stroke" stroke="#eadcc2" stroke-width="3.5">${RELATIONS[link.rel]}</text>`;
+      }
+      if (this.drag?.d) {
+        html += `<path d="${this.drag.d}" fill="none" stroke="#9e2414" stroke-width="2.2" stroke-dasharray="6 5" stroke-linecap="round"/>`;
+      }
+      this.svgEl.innerHTML = html;
+    };
+    requestAnimationFrame(draw);
+  }
+
+  _bindCardDrag(card, id) {
+    card.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      const startX = e.clientX, startY = e.clientY;
+      let dragging = false;
+      const move = (ev) => {
+        if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 9) {
+          dragging = true;
+          this.selectedId = null;
+        }
+        if (!dragging) return;
+        const a = this._cardCenter(id);
+        if (!a || !this.boardEl) return;
+        const rect = this.boardEl.getBoundingClientRect();
+        const x2 = ev.clientX - rect.left + this.boardEl.scrollLeft;
+        const y2 = ev.clientY - rect.top + this.boardEl.scrollTop;
+        this.drag = { fromId: id, d: this._arrowPath(a.x, a.y, x2, y2) };
+        this._drawArrows();
+        const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.('.fact-card');
+        this.cardsEl.querySelectorAll('.fact-card.drop-target').forEach((c) => c.classList.remove('drop-target'));
+        if (over && over.dataset.factId !== id) over.classList.add('drop-target');
+      };
+      const up = (ev) => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        this.cardsEl.querySelectorAll('.fact-card.drop-target').forEach((c) => c.classList.remove('drop-target'));
+        if (!dragging) {
+          // plain click: select, then click a second card
+          if (this.selectedId && this.selectedId !== id) {
+            const a = this.selectedId;
+            this.selectedId = null;
+            this._askRelation(a, id);
+          } else {
+            this.selectedId = this.selectedId === id ? null : id;
+            this.sound?.playPaper();
+            this.render();
+          }
+          return;
+        }
+        this.drag = null;
+        const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.('.fact-card');
+        if (over && over.dataset.factId !== id) this._askRelation(id, over.dataset.factId);
+        else this.render();
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    });
+  }
+
+  _askRelation(aId, bId) {
+    this.pendingPair = { a: aId, b: bId };
+    document.querySelector('.relation-picker')?.remove();
+    const picker = document.createElement('div');
+    picker.className = 'relation-picker';
+    const a = FACT_CATALOG[aId], b = FACT_CATALOG[bId];
+    picker.innerHTML = `<div class="relation-q">「${a.title}」と「${b.title}」は、どういう関係だ？</div>` +
+      Object.entries(RELATIONS).map(([k, label]) =>
+        `<button type="button" data-rel="${k}">${label}</button>`).join('') +
+      `<button type="button" data-rel="">やめる</button>`;
+    picker.addEventListener('click', (e) => {
+      const rel = e.target?.dataset?.rel;
+      if (rel === undefined) return;
+      picker.remove();
+      this.pendingPair = null;
+      if (rel) this.tryConnect(aId, bId, rel);
+      else this.render();
+    });
+    this.boardEl?.appendChild(picker);
+    const c = this._cardCenter(bId);
+    if (c) {
+      picker.style.left = Math.max(8, Math.min(c.x - 110, this.boardEl.scrollWidth - 240)) + 'px';
+      picker.style.top = (c.y + 14) + 'px';
     }
   }
 }

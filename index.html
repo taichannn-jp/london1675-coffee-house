@@ -346,6 +346,7 @@
       width: 100%;
       height: 100%;
       pointer-events: none;
+      z-index: 3;
     }
     #notebook-cards {
       position: relative;
@@ -364,7 +365,8 @@
       color: #5e4933;
     }
     .fact-card {
-      position: static;
+      position: relative;
+      touch-action: pan-y;
       width: auto;
       text-align: left;
       background: #f6ecd7;
@@ -396,6 +398,33 @@
     .fact-card.connected {
       border-left: 4px solid #8c2d19;
     }
+    .fact-card.drop-target {
+      border-color: #9e2414;
+      background: #fff0d6;
+      transform: scale(1.04);
+    }
+    .fact-hole {
+      position: absolute; top: -9px; right: -7px;
+      width: 21px; height: 21px; border-radius: 50%;
+      background: #8c2d19; color: #f9ecd2;
+      font-size: 13px; font-weight: bold; line-height: 21px; text-align: center;
+      box-shadow: 0 2px 5px rgba(0,0,0,.35);
+    }
+    .relation-picker {
+      position: absolute; z-index: 6; width: 228px;
+      background: #f9f1de; border: 2px solid #8c2d19; border-radius: 8px;
+      padding: 10px; box-shadow: 0 10px 26px rgba(0,0,0,.4);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .relation-q { font-size: 12.5px; line-height: 1.5; color: #3a2817; margin-bottom: 2px; }
+    .relation-picker button {
+      text-align: left; background: #fff8ea; border: 1px solid #b58d52; border-radius: 5px;
+      padding: 7px 10px; font-size: 13px; cursor: pointer; color: #271d14;
+    }
+    .relation-picker button:hover { background: #f3dfb8; }
+    .insight-chain { font-size: 12px; line-height: 1.55; color: #4d351d; margin-bottom: 3px; }
+    .insight-rel { color: #8c2d19; font-weight: bold; white-space: nowrap; }
+    #objective-next { margin-top: 5px; font-size: 13px; color: #ffd98a; font-weight: bold; }
     .fact-source {
       font-size: 10px;
       color: #7b5d3c;
@@ -585,7 +614,8 @@
   <div id="opening-cue">
     <div id="objective-title">現代の街</div>
     <div id="objective-text">この街には何かが足りない。歩いて、自分の目で確かめてみよう。</div>
-    <div class="controls-hint">移動：WASD / 矢印キー　視点：ドラッグ　調べる・話す：E　手帳：N　会話を進める：スペース</div>
+    <div id="objective-next"></div>
+    <div class="controls-hint">移動：WASD / 矢印キー　ダッシュ：Shift　視点：ドラッグ　調べる・話す・馬車に乗る：E　手帳：N　会話を進める：スペース</div>
   </div>
   <div id="area-label"></div>
   <div id="choice-box"></div>
@@ -645,7 +675,7 @@
         <div class="notebook-sidebar">
           <h3>街の見聞</h3>
           <div id="notebook-margin"></div>
-          <h3>つながった因果</h3>
+          <h3>結んだ因果の記録</h3>
           <div id="notebook-insights"></div>
         </div>
       </div>
