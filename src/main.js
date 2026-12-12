@@ -1118,18 +1118,23 @@ function startPrologue() {
     { src: './assets/video/london-prologue-3.mp4', lines: [
       { at: 7.8, speaker: '', text: '『歴史改変波検知』' },
     ] },
+    // Commander briefing happens inside the video (her spoken lines).
+    { src: './assets/video/london-prologue-4.mp4', lines: [
+      { at: 1.0, speaker: '指令官', text: '「応答しろ。こちらタイムパトロール本部。歴史改変波を検知した」' },
+      { at: 5.4, speaker: '指令官', text: '「現代の街から、カフェと自由な報道の系統が丸ごと消えかかっている」' },
+    ] },
+    { src: './assets/video/london-prologue-5.mp4', lines: [
+      { at: 0.8, speaker: '指令官', text: '「発生源は1675年12月、ロンドン。王がコーヒーハウスを閉鎖しようとした事件だ」' },
+      { at: 4.4, speaker: '指令官', text: '「本来は撤回されるはずだった。干渉者の工作で、5日後に全面閉鎖へ傾いている」' },
+      { at: 7.8, speaker: '指令官', text: '「波止場へ跳べ。工作を暴き、王の決断に間に合わせろ」' },
+    ] },
   ], () => {
     sound.setSilence(true);
     if (worldData?.districts.modernAlive) worldData.districts.modernAlive.visible = false;
     if (worldData?.districts.modernChanged) worldData.districts.modernChanged.visible = true;
     recordFactWithToast('fact_modern_missing');
-    // C-10/C-11: terminal alert, then the commander's briefing (storyboard lines).
+    // Briefing was in the video; only the transfer approval stays interactive.
     startDialogue([
-      L('指令官', '応答しろ！ 歴史改変波を検知した。隊員であるお前はまだ、書き換わる前の記憶を保っているな？'),
-      L('指令官', '現代の街から『カフェ』と『自由な報道』の系統が丸ごと消えかかっている。悪のタイムトラベラーが過去に潜入し、歴史の分岐点を歪めたんだ。'),
-      L('指令官', '発生源は1675年12月のロンドン。市民がコーヒーを飲みながら商売や政治を語り合っていた『コーヒーハウス』を、イングランド国王チャールズ2世が閉鎖しようとした事件がある。'),
-      L('指令官', '本来なら市民と商人の反発で閉鎖は撤回されるはずだった。だが干渉者の工作で、あと5日後に全面閉鎖が強行される流れへ傾いている。'),
-      L('指令官', '当時の服装と調査手帳を転送装備にセットした。1675年ロンドンの波止場へ跳べ！ 干渉者が裏で何を仕掛けたのかを暴き、5日後の王の決断に間に合わせろ！'),
       L('端末', '『1675年ロンドンへ転送承認』', { choices: [
         { label: '転送を承認する', lines: [L('', '承認した。灰色の街が、白い川霧と光の粒子へ溶けていく——。')] },
       ] }),

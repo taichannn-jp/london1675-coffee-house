@@ -110,6 +110,7 @@ export function playGeneratedVideo(clips, onDone) {
   o.start.addEventListener('click', begin);
 
   const playClip = async () => {
+    clearInterval(raf);
     if (finished) return;
     if (idx >= clips.length) { done(); return; }
     const clip = clips[idx];
@@ -121,9 +122,11 @@ export function playGeneratedVideo(clips, onDone) {
     o.video.currentTime = 0;
     o.video.muted = false; // tap-to-start gesture above unlocks sound
     o.video.play().catch(() => { o.video.muted = true; o.video.play().catch(() => {}); });
+    if (clips[idx + 1]) resolveVideoUrl(clips[idx + 1].src).catch(() => {});
     const startWall = performance.now();
+    const myIdx = idx;
     const tick = () => {
-      if (finished) return;
+      if (finished || idx !== myIdx) return;
       const wall = (performance.now() - startWall) / 1000;
       const t = Math.max(o.video.currentTime, Math.min(wall, 10.2));
       const lines = clip.lines || [];
