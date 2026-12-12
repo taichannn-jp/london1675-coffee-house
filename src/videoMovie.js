@@ -47,6 +47,8 @@ function ensureOverlay() {
       text-align:center;text-shadow:0 2px 14px rgba(0,0,0,.8);letter-spacing:.18em}
     #gen-video-title .t1{font-size:clamp(22px,4.5vw,42px);font-weight:700}
     #gen-video-title .t2{font-size:clamp(12px,2vw,16px);opacity:.9;margin-top:4px}
+    #gen-video-flash{position:absolute;inset:0;background:#000;z-index:6;opacity:0;pointer-events:none}
+    #gen-video-overlay.glitch video{filter:invert(.85) hue-rotate(90deg) saturate(2.4);transform:translateX(6px) scale(1.03)}
   `;
   document.head.appendChild(style);
   const el = document.createElement('div');
@@ -56,6 +58,7 @@ function ensureOverlay() {
     <div class="gv-bar gv-top"></div><div class="gv-bar gv-bottom"></div>
     <div id="gen-video-title"><div class="t1"></div><div class="t2"></div></div>
     <div id="gen-video-sub"></div>
+    <div id="gen-video-flash"></div>
     <button id="gen-video-skip" type="button">スキップ (Space / Esc)</button>
     <div id="gen-video-start"><div class="gv-start-main">タップして開始</div><div class="gv-start-sub">音が出ます</div></div>`;
   document.body.appendChild(el);
@@ -67,6 +70,7 @@ function ensureOverlay() {
     title1: el.querySelector('#gen-video-title .t1'),
     title2: el.querySelector('#gen-video-title .t2'),
     start: el.querySelector('#gen-video-start'),
+    flash: el.querySelector('#gen-video-flash'),
   };
   return overlay;
 }
@@ -109,11 +113,23 @@ export function playGeneratedVideo(clips, onDone, opts = {}) {
   };
   o.start.addEventListener('click', begin);
 
+  const flickerCut = (strong) => new Promise((resolve) => {
+    // 暗転・点滅カット: white flash -> black silence -> flicker -> next clip.
+    const seq = strong
+      ? [[0,'#fff',1],[70,'#000',1],[420,'#fff',.9],[480,'#000',1],[560,'#dfe8ff',.75],[620,'#000',1],[760,'#fff',.5],[820,'#000',0]]
+      : [[0,'#000',1],[120,'#fff',.65],[180,'#000',1],[300,'#000',0]];
+    o.video.pause();
+    o.el.classList.add('glitch');
+    for (const [ms, bg, op] of seq) setTimeout(() => { o.flash.style.background = bg; o.flash.style.opacity = op; }, ms);
+    setTimeout(() => { o.el.classList.remove('glitch'); o.flash.style.opacity = 0; resolve(); }, strong ? 880 : 340);
+  });
   const playClip = async () => {
     clearInterval(raf);
     if (finished) return;
     if (idx >= clips.length) { done(); return; }
     const clip = clips[idx];
+    if (idx > 0 || clip.flickerBefore) await flickerCut(clip.flickerBefore === 'strong');
+    if (finished) return;
     window.__genVideoState = { playing: true, clip: idx };
     o.title1.textContent = clip.title || '';
     o.title2.textContent = clip.subtitle || '';
@@ -128,7 +144,7 @@ export function playGeneratedVideo(clips, onDone, opts = {}) {
     const tick = () => {
       if (finished || idx !== myIdx) return;
       const wall = (performance.now() - startWall) / 1000;
-      const t = Math.max(o.video.currentTime, Math.min(wall, 10.2));
+      const t = Math.max(o.video.currentTime, Math.min(wall, 9.2));
       const lines = clip.lines || [];
       let cur = null;
       for (const l of lines) if (t >= l.at) cur = l;
@@ -136,7 +152,7 @@ export function playGeneratedVideo(clips, onDone, opts = {}) {
         ? `${cur.speaker ? `<span class="gv-speaker">${cur.speaker}</span>` : ''}${cur.text}`
         : '';
       if (o.sub.innerHTML !== html) { o.sub.innerHTML = html; o.sub.classList.toggle('on', !!html); }
-      if (o.video.ended || wall > 11 || (o.video.duration && o.video.currentTime >= o.video.duration - 0.05)) {
+      if (o.video.ended || wall > 9.6 || (o.video.duration && o.video.currentTime >= o.video.duration - 0.05)) {
         idx += 1; playClip(); return;
       }
     };

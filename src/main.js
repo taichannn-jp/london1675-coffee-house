@@ -1070,20 +1070,21 @@ function playInterlude(slot) {
 // Premise movies: one scene that shows the mechanism the next slot depends on,
 // so terms like 偽相場 / 嘆願書 are seen before they are argued about.
 const CONTEXT_MOVIES = {
-  1: { src: './assets/video/london-context-coffeehouse.mp4', title: '1675年 ロンドン', subtitle: 'コーヒーハウスという場所', lines: [
-    { at: 0.8, speaker: '指令官', text: '「ここがコーヒーハウスだ。1ペニーで誰でも入れる、街の情報の交差点」' },
-    { at: 4.6, speaker: '指令官', text: '「船の到着、商売、仕事の紹介、政治の議論。全部ここに集まる」' },
-    { at: 8.0, speaker: '指令官', text: '「だから王は、ここを潰そうとしている」' },
+  1: { src: './assets/video/london-context-coffeehouse.mp4', lines: [
+    { at: 0.5, speaker: '指令官', text: '「1675年のロンドン。コーヒーハウスは、1ペニー払えば誰でも入れる店だ」' },
+    { at: 3.4, speaker: '指令官', text: '「新聞を読み、仕事を紹介され、政治を議論する。情報は全部ここに集まる」' },
+    { at: 6.4, speaker: '指令官', text: '「だから王は、ここを閉めようとしている」' },
   ] },
-  4: { src: './assets/video/london-context-rumor.mp4', title: '偽相場の仕組み', subtitle: '噂ひとつで、値段が崩れる', lines: [
-    { at: 0.8, speaker: '', text: '「東インド船が沈んだらしい！」' },
-    { at: 3.8, speaker: '指令官', text: '「船が沈めば茶葉は届かない。だから皆が一斉に売り、値段が崩れる」' },
-    { at: 7.2, speaker: '指令官', text: '「崩れた値段で買い叩く者がいる。帳簿には、その名前が残るはずだ」' },
+  4: { src: './assets/video/london-context-rumor.mp4', lines: [
+    { at: 0.5, speaker: '', text: '「東インド船が沈んだらしい！」' },
+    { at: 2.8, speaker: '指令官', text: '「嘘の噂だ。だが皆が信じて茶葉を売り急ぎ、値段が崩れた」' },
+    { at: 5.4, speaker: '指令官', text: '「崩れた値段で買い叩いた者が、大きな利益を得た」' },
+    { at: 7.6, speaker: '指令官', text: '「誰が買ったかは、波止場の帳簿に残っている」' },
   ] },
-  6: { src: './assets/video/london-context-petition.mp4', title: '嘆願書', subtitle: '署名と引き換えの生活費', lines: [
-    { at: 0.8, speaker: '指令官', text: '「嘆願書は、市民の声として王に届く。閉鎖を後押しする材料だ」' },
-    { at: 4.4, speaker: '指令官', text: '「だが、その署名が金で買われていたら、声の正体は別にある」' },
-    { at: 7.8, speaker: '指令官', text: '「妻の訴えの裏を、自分の目で確かめろ」' },
+  6: { src: './assets/video/london-context-petition.mp4', lines: [
+    { at: 0.5, speaker: '指令官', text: '「嘆願書は、市民が王に『店を閉めてくれ』と頼む署名の束だ」' },
+    { at: 3.6, speaker: '指令官', text: '「だが署名は金で買われていた。生活に困る妻に、男が金を渡している」' },
+    { at: 6.8, speaker: '指令官', text: '「市民の声に見せかけた工作だ。妻に直接確かめろ」' },
   ] },
 };
 
@@ -1133,23 +1134,23 @@ function startPrologue() {
   playGeneratedVideo([
     { src: './assets/video/london-prologue-1.mp4', lines: [
       { at: 0.4, speaker: '店員', text: '「お待たせしました、ホットコーヒーです。いってらっしゃいませ！」' },
-      { at: 7.6, speaker: '', text: '……ふぅ。' },
+      { at: 6.8, speaker: '', text: '……ふぅ。' },
     ] },
-    { src: './assets/video/london-prologue-2.mp4', lines: [
-      { at: 6.8, speaker: '会社員', text: '「何だその黒い飲み物は。カフェ？ 聞いたことがない。ここは昔から広報窓口だ」' },
+    { src: './assets/video/london-prologue-2.mp4', flickerBefore: 'strong', lines: [
+      { at: 5.8, speaker: '会社員', text: '「何だその黒い飲み物は。カフェ？ 聞いたことがない。ここは昔から広報窓口だ」' },
     ] },
     { src: './assets/video/london-prologue-3.mp4', lines: [
-      { at: 7.8, speaker: '', text: '『歴史改変波検知』' },
+      { at: 6.8, speaker: '', text: '『歴史改変波検知』' },
     ] },
     // Commander briefing happens inside the video (her spoken lines).
     { src: './assets/video/london-prologue-4.mp4', lines: [
-      { at: 1.0, speaker: '指令官', text: '「応答しろ。こちらタイムパトロール本部。歴史改変波を検知した」' },
-      { at: 5.4, speaker: '指令官', text: '「現代の街から、カフェと自由な報道の系統が丸ごと消えかかっている」' },
+      { at: 0.6, speaker: '指令官', text: '「応答しろ！ 歴史改変波を検知した。お前はまだ、書き換わる前の記憶を保っているな？」' },
+      { at: 4.2, speaker: '指令官', text: '「現代から『カフェ』と『自由な報道』が消えかかっている。過去に潜入した干渉者の仕業だ」' },
     ] },
     { src: './assets/video/london-prologue-5.mp4', lines: [
-      { at: 0.8, speaker: '指令官', text: '「発生源は1675年12月、ロンドン。王がコーヒーハウスを閉鎖しようとした事件だ」' },
-      { at: 4.4, speaker: '指令官', text: '「本来は撤回されるはずだった。干渉者の工作で、5日後に全面閉鎖へ傾いている」' },
-      { at: 7.8, speaker: '指令官', text: '「波止場へ跳べ。工作を暴き、王の決断に間に合わせろ」' },
+      { at: 0.5, speaker: '指令官', text: '「発生源は1675年12月のロンドン。国王チャールズ2世が、コーヒーハウスを閉鎖しようとした事件だ」' },
+      { at: 4.0, speaker: '指令官', text: '「本来は撤回されるはずだった。干渉者の工作で、5日後に全面閉鎖へ傾いている。定着すれば現代は戻らない」' },
+      { at: 7.4, speaker: '指令官', text: '「波止場へ跳べ。工作を暴き、王の決断に間に合わせろ」' },
     ] },
   ], () => {
     sound.setSilence(true);
@@ -1164,10 +1165,10 @@ function startPrologue() {
     ], () => {
       // Historical premise, in the commander's words, before landing in 1675.
       playGeneratedVideo([
-        { src: './assets/video/london-history-watch.mp4', title: '前提', subtitle: 'なぜ王は、集まる人々を恐れるのか', lines: [
-          { at: 0.6, speaker: '指令官', text: '「跳ぶ前に、前提を入れておけ。26年前、この国は内戦で真っ二つに割れた」' },
-          { at: 4.0, speaker: '指令官', text: '「議会派が勝ち、王の父チャールズ1世は処刑された。今の王は、その息子だ」' },
-          { at: 7.4, speaker: '指令官', text: '「だから王は、市民が集まって議論する場所を、反乱の温床と恐れている」' },
+        { src: './assets/video/london-history-watch.mp4', lines: [
+          { at: 0.5, speaker: '指令官', text: '「1675年の王チャールズ2世の父は、26年前の内戦で処刑された」' },
+          { at: 3.6, speaker: '指令官', text: '「勝ったのは王に逆らった議会派だ。王は今も、集まって議論する市民を恐れている」' },
+          { at: 6.8, speaker: '指令官', text: '「コーヒーハウスを閉めたい理由は、それだ」' },
         ] },
       ], () => fadeTo(startWharfPrologue), { autoStart: true });
     });
@@ -1249,8 +1250,8 @@ function playKingContract() {
     { cam: [4, 1.9, 79], look: [2.5, 1.6, 82], dur: 5.0, speaker: 'チャールズ2世',
       text: '5日後の昼、ホワイトホール宮殿へ来い。この街で何が起きているのか、お前の目で見た事実を私に突きつけろ。それで閉めるか残すか、私が決める。',
       onStart: () => { recordFactWithToast('fact_king_mission'); } },
-    { cam: [0, 4.5, 62], look: [0, 2, 86], dur: 4.5, title: '1675年ロンドン', subtitle: 'コーヒーハウス閉鎖令',
-      speaker: '', text: '王が去った波止場で、遠くから教会の鐘が響く。白紙の革手帳に、今朝の事実を書き留めた。',
+    { cam: [0, 4.5, 62], look: [0, 2, 86], dur: 4.5, title: '1675年ロンドン', subtitle: '1日目 朝 完了／閉鎖令まで残り5日',
+      speaker: '', text: '王が去った波止場で、遠くから教会の鐘が響く。白紙の革手帳に「1日目朝：波止場の騒ぎ／店で叫んだ見慣れない男」と書き留めた。',
       onStart: () => sound.playBell() },
   ], () => {
     unlockNotebook();
@@ -1264,9 +1265,9 @@ function playKingContract() {
     updateObjective();
     playCinematic('prologue_coffee', [
       { cam: [3.5, 2.2, 4], look: [0, 2.4, -4], dur: 4.0, speaker: '',
-        text: '1日目昼。煙草の煙とコーヒーの湯気が溢れる木造の扉。「1ペニーで入場可」の看板。' },
+        text: '1日目昼、正午の鐘。新聞売りの子が駆け抜ける。「号外だ！ 船が沈んだ噂の真相は？」煙草の煙とコーヒーの湯気が溢れる木造の扉。「1ペニーで入場可」の看板。' },
       { cam: [1.8, 1.9, -3.2], look: [-1.2, 1.3, -5.5], dur: 4.5, speaker: '',
-        text: '扉を開けると、長い木製テーブルに商人や船長がぎっしり。派手な外套の商人がこちらを見て、急に声を潜め、卓上の紙を慌てて懐へ隠した。' },
+        text: '扉を開けると、長い木製テーブルに商人や船長がぎっしり。派手な外套の商人がこちらを見て、卓上の紙を慌てて懐へ隠した。「……おい、黙れ。さっき波止場にいた余所者だ」' },
       { cam: [0.8, 1.8, -3.6], look: [-0.7, 0.9, -5.0], dur: 3.6, speaker: '',
         text: '商人のすぐ隣に、空いた木製ベンチがある。' },
     ], () => updateObjective());
