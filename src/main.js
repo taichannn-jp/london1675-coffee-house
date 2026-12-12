@@ -49,7 +49,7 @@ function showToast(msg) {
   toastTimer = setTimeout(() => ui.toastBox.classList.remove('visible'), 3600);
 }
 
-const notebook = new NotebookSystem({ sound, statsEngine, onStateChange: () => {} });
+const notebook = new NotebookSystem({ sound, statsEngine, onStateChange: () => {}, onConnect: (link) => playFlashback(link) });
 
 function recordFactWithToast(factId) {
   const added = notebook.collectFact(factId);
@@ -263,6 +263,88 @@ function advanceDialogue() {
 }
 
 // ---------------------------------------------------------------------------
+// Cinematic engine: letterbox + camera shots + subtitles. Always skippable.
+// shot: { cam:[x,y,z], look:[x,y,z], speaker, text, dur, title, subtitle, alert, onStart }
+// ---------------------------------------------------------------------------
+const cine = { active: false, shots: [], index: 0, t: 0, onDone: null, fromCam: null, fromLook: null, name: '' };
+function playCinematic(name, shots, onDone = null) {
+  if (!shots?.length) { onDone?.(); return; }
+  cine.active = true; cine.name = name; cine.shots = shots; cine.index = 0; cine.t = 0; cine.onDone = onDone;
+  cine.fromCam = camera.position.clone();
+  cine.fromLook = camState.targetPos.clone();
+  if (cine.fromCam.distanceTo(new THREE.Vector3(...shots[0].cam)) > 30) {
+    cine.fromCam = new THREE.Vector3(...shots[0].cam);
+    cine.fromLook = new THREE.Vector3(...shots[0].look);
+  }
+  document.body.classList.add('cinematic');
+  if (ui.subtitleBox) ui.subtitleBox.classList.remove('visible');
+  showCineShot();
+}
+function showCineShot() {
+  const shot = cine.shots[cine.index];
+  if (!shot) { endCinematic(); return; }
+  cine.t = 0;
+  if (cine.index > 0) {
+    const prev = cine.shots[cine.index - 1];
+    cine.fromCam = new THREE.Vector3(...prev.cam);
+    cine.fromLook = new THREE.Vector3(...prev.look);
+  }
+  shot.onStart?.();
+  const titleEl = document.getElementById('cine-title');
+  if (titleEl) {
+    titleEl.querySelector('.t1').textContent = shot.title || '';
+    titleEl.querySelector('.t2').textContent = shot.subtitle || '';
+    titleEl.classList.toggle('alert', !!shot.alert);
+    titleEl.classList.toggle('visible', !!shot.title);
+  }
+  if (shot.text) {
+    if (ui.subtitleSpeaker) ui.subtitleSpeaker.textContent = shot.speaker || '';
+    if (ui.subtitleText) ui.subtitleText.textContent = shot.text;
+    if (ui.subtitleBox) ui.subtitleBox.classList.add('visible');
+  } else if (ui.subtitleBox) ui.subtitleBox.classList.remove('visible');
+}
+function nextCineShot() {
+  cine.index += 1;
+  if (cine.index >= cine.shots.length) endCinematic();
+  else showCineShot();
+}
+function endCinematic() {
+  if (!cine.active) return;
+  cine.active = false;
+  document.body.classList.remove('cinematic');
+  const titleEl = document.getElementById('cine-title');
+  if (titleEl) titleEl.classList.remove('visible');
+  if (ui.subtitleBox) ui.subtitleBox.classList.remove('visible');
+  // run any skipped shots' world changes so skipping never breaks the story
+  for (let i = cine.index; i < cine.shots.length; i++) cine.shots[i].onStart?.();
+  const cb = cine.onDone; cine.onDone = null; cine.shots = [];
+  camState.targetPos.set(playerState.pos.x, 1.42, playerState.pos.z);
+  if (cb) cb();
+}
+function updateCinematic(dt) {
+  if (!cine.active) return;
+  const shot = cine.shots[cine.index];
+  if (!shot) return;
+  cine.t += dt;
+  const k = Math.min(1, cine.t / Math.max(0.6, shot.dur * 0.55));
+  const e = k * k * (3 - 2 * k);
+  const cam = cine.fromCam.clone().lerp(new THREE.Vector3(...shot.cam), e);
+  // slow push-in during the hold
+  const look = cine.fromLook.clone().lerp(new THREE.Vector3(...shot.look), e);
+  cam.lerp(look, Math.min(0.12, cine.t * 0.02));
+  camera.position.copy(cam);
+  camera.lookAt(look);
+  if (cine.t >= shot.dur) nextCineShot();
+}
+document.getElementById('cine-skip')?.addEventListener('click', () => endCinematic());
+function playFlashback(link) {
+  // 2-3s memory flash when two facts connect (notebook stays open underneath)
+  const fl = document.getElementById('flash-overlay');
+  if (fl) { fl.style.opacity = '0.85'; setTimeout(() => { fl.style.opacity = '0'; }, 140); }
+  showToast(`因果がつながった：${link.title}`);
+}
+
+// ---------------------------------------------------------------------------
 // Notice Board Overlay Inspection
 // ---------------------------------------------------------------------------
 
@@ -348,7 +430,7 @@ function resolveCollisions(pos, radius) {
 // ---------------------------------------------------------------------------
 
 function getCurrentContextAction() {
-  if (!worldData) return null;
+  if (!worldData || cine.active) return null;
   if (playerState.mode === 'sit') {
     return { type: 'stand', label: '[E] 席を立つ' };
   }
@@ -361,7 +443,7 @@ function getCurrentContextAction() {
 
   const distSeat = playerState.pos.distanceTo(worldData.eavesdropSeat.position);
   if (distSeat < 2.2) {
-    return { type: 'sit_eavesdrop', label: '[E] 隣席に座って立ち聞きする' };
+    return { type: 'sit_eavesdrop', label: '[E] 隣の席に座る' };
   }
 
   const distBoard = playerState.pos.distanceTo(worldData.noticeSpot);
@@ -441,6 +523,8 @@ window.addEventListener('keydown', (e) => {
     chooseDialogue(Number(k) - 1);
     return;
   }
+  if (cine.active && (k === 'escape')) { endCinematic(); return; }
+  if (cine.active && k === ' ') { e.preventDefault(); nextCineShot(); return; }
   if (k === 'escape') {
     if (notebook.isOpen) notebook.close();
     else if (playerState.mode === 'inspect_board') closeNoticeInspection();
@@ -574,11 +658,13 @@ const story = {
   ending: null,
   persuasion: 'weak',
   currentArea: 'modern',
+  wharfTimer: 0, wharfRescued: false, suppressInterlude: false, prologueDone: false,
 };
 
 const charMeshes = {};
 let dockersGroup = null;
 let palaceGuardsGroup = null;
+let spiceSack = null;
 
 function setObjective(title, text) {
   const t = document.getElementById('objective-title');
@@ -669,6 +755,18 @@ function buildCharacters() {
   }
   dockersGroup.visible = false;
   // Standing palace guards
+  // spice sack + tag that lands at the player's feet in the wharf scene
+  spiceSack = new THREE.Group();
+  const sackMat = new THREE.MeshStandardMaterial({ color: 0x8a4a2a, roughness: 0.95 });
+  const sack = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), sackMat);
+  sack.scale.set(1, 0.72, 1); sack.position.y = 0.3; spiceSack.add(sack);
+  const spice = new THREE.Mesh(new THREE.CircleGeometry(0.3, 12), new THREE.MeshStandardMaterial({ color: 0xb02a1a, roughness: 1 }));
+  spice.rotation.x = -Math.PI / 2; spice.position.y = 0.58; spiceSack.add(spice);
+  const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.35), new THREE.MeshStandardMaterial({ color: 0xe9dfc8, side: THREE.DoubleSide }));
+  tag.rotation.x = -Math.PI / 2.4; tag.position.set(0.55, 0.12, 0.3); spiceSack.add(tag);
+  spiceSack.position.set(0.8, 0, 74.6);
+  spiceSack.visible = false;
+  scene.add(spiceSack);
   palaceGuardsGroup = new THREE.Group();
   scene.add(palaceGuardsGroup);
   worldData.districts.character(palaceGuardsGroup, 'character_citizen', 58, -9.8, Math.PI, 0x6e1d18);
@@ -696,21 +794,17 @@ function placeCharacters() {
     }
   }
   if (dockersGroup) dockersGroup.visible = story.phase === 'wharf_prologue';
+  if (spiceSack) spiceSack.visible = story.phase === 'wharf_prologue';
 }
 
 function updateObjective() {
   if (story.phase === 'modern') {
-    const n = story.examined.size;
-    setObjective('現代の街 — 何かが足りない',
-      n < 3
-        ? `閉まった喫茶店、新聞のない売店、静まり返った広場。気になる場所を調べよう（${n}/3）。`
-        : 'この街には、人々が集まって語り合う場所がない。広場の奥の記念碑を調べよう。');
+    setObjective('現代の街 — 変質した朝', 'カフェもニュースも消えた。タイムパトロール本部の通信に応答しよう。');
   } else if (story.phase === 'wharf_prologue') {
     const n = story.evidence.size;
     setObjective('1日目 朝 — テムズ川波止場',
-      n < 2
-        ? `荷役夫たちが「東インド船が沈んだ」と騒ぎ、身なりの良い男を取り囲んでいる。積荷と船の記録を確かめよう（${n}/2）。`
-        : '積荷は無事で、船も入港している。取り囲まれた男のもとへ行き、群衆に食い違いを指摘しよう。');
+      n < 2 ? '荷役夫たちが男を取り囲んでいる。足元に転がったものと、周りの様子を自分の目で確かめよう。'
+            : '積荷は本物で、船も無事だ。取り囲まれた男のもとへ行き、群衆に食い違いを指摘しよう。');
   } else if (story.phase === 'slots') {
     const slot = SLOTS[story.slot];
     setObjective(`${slotLabel(slot)} — ${slot.title}`, slot.objective);
@@ -741,7 +835,7 @@ function checkCrisis() {
       showToast('ホワイトホールは厳戒態勢に入った。立ち聞きも難しくなる');
     }
   }
-  if (s.D >= 85 && slot >= 6) {
+  if (s.D >= 85) {
     d.riot.visible = true;
     if (!story.crisisShown.has('riot')) {
       story.crisisShown.add('riot');
@@ -750,6 +844,25 @@ function checkCrisis() {
   }
 }
 
+function worstStatShot() {
+  const st = statsEngine.stats;
+  const cands = [
+    { k: 'R', v: st.R - 45, cam: [-56, 2.2, 14], look: [-63, 1.4, 2], text: '路地裏では、匿名ビラを刷る手が止まらない。噂は今夜も増えている。' },
+    { k: 'P', v: st.P - 40, cam: [-4, 2.2, 74], look: [-9, 1.2, 79], text: 'パン屋がチョークで値札を書き換えている。昨日より、高い数字だ。' },
+    { k: 'A', v: st.A - 50, cam: [56, 2.4, -2], look: [64, 1.6, -9], text: '宮殿の衛兵が増員されている。松明の数が、昨夜より多い。' },
+    { k: 'D', v: st.D - 45, cam: [-52, 2.2, -48], look: [-58, 1.4, -55], text: '酒場の口論が路地まで響く。王への不満が、酒の勢いで膨らんでいる。' },
+    { k: 'V', v: 50 - st.V, cam: [6, 2.4, 12], look: [0, 1.8, 0], text: '広場の人だかりが薄い。知らせが届かない街は、静かに息を潜めている。' },
+  ];
+  return cands.sort((a, b) => b.v - a.v)[0];
+}
+function playInterlude(slot) {
+  const w = worstStatShot();
+  playCinematic('interlude', [
+    { cam: [26, 9, 28], look: [16, 15, 16], dur: 3.2, title: slotLabel(slot), subtitle: slot.title,
+      onStart: () => sound.playBell() },
+    { cam: w.cam, look: w.look, dur: 4.2, speaker: '', text: w.text },
+  ], () => updateObjective());
+}
 function advanceSlot(interventions = {}, missedText = null) {
   if (missedText) story.missed.push(missedText);
   statsEngine.step(interventions);
@@ -762,6 +875,8 @@ function advanceSlot(interventions = {}, missedText = null) {
   placeCharacters();
   checkCrisis();
   updateObjective();
+  if (slot && story.slot <= 13 && !story.suppressInterlude) playInterlude(slot);
+  story.suppressInterlude = false;
 }
 
 function unlockNotebook() {
@@ -776,28 +891,78 @@ function endSlotDialogue(lines, interventions, missedText = null) {
   startDialogue(lines, () => advanceSlot(interventions, missedText));
 }
 
-// ---- prologue ----
-function examineModern(id, lines) {
-  startDialogue(lines, () => {
-    story.examined.add(id);
-    if (story.examined.size >= 3) recordFactWithToast('fact_modern_missing');
-    updateObjective();
+// ---- prologue (spec v2 scenes 1-5) ----
+function startPrologue() {
+  story.phase = 'modern';
+  setLighting('modern');
+  teleport(-5.5, -164, -Math.PI / 2);
+  updateObjective();
+  const commsCam = [-2.5, 2.0, -160.5], commsLook = [-8, 1.6, -167];
+  playCinematic('prologue_daily', [
+    { cam: [7, 3.2, -155], look: [-10, 2, -168], dur: 4.5, speaker: '',
+      text: '晴れた現代の朝。車の音、歩行者の笑い声、街頭ビジョンから流れる朝のニュース。いつもの交差点だ。' },
+    { cam: [-3.5, 2.0, -162], look: [-9.5, 1.3, -168], dur: 4.5, speaker: 'カフェの客',
+      text: '「昨日の政治ニュース、見た？」「見た見た。あれはひどいよな」——隣の席で、二人が笑いながら話している。' },
+    { cam: [3, 2.4, -169], look: [12.9, 6.2, -176], dur: 4.0, speaker: '街頭ビジョン',
+      text: '「おはようございます。本日のニュースです」焙煎の湯気と、新聞のインクの匂い。当たり前の朝。' },
+    { cam: [-2, 1.9, -161], look: [-11, 2.2, -168], dur: 4.5, speaker: '',
+      text: 'テイクアウトのコーヒーを一口飲んで、小さく一息つく。その吐息が終わる瞬間——音が、ぷつりと途切れた。',
+      onStart: () => {
+        sound.setSilence(true);
+        if (worldData?.districts.modernAlive) worldData.districts.modernAlive.visible = false;
+        if (worldData?.districts.modernChanged) worldData.districts.modernChanged.visible = true;
+        setLighting('modern');
+        scene.background.setHex(0x767d84); scene.fog.color.setHex(0x767d84);
+      } },
+    { cam: [-2, 2.0, -162], look: [-11, 2.6, -168], dur: 4.5, speaker: '',
+      text: 'さっきまでいたカフェが消えている。曇りガラスの灰色の建物——「地域公式広報窓口」。手の紙カップのロゴと湯気が、薄れていく。' },
+    { cam: [3, 2.4, -169], look: [12.9, 6.2, -176], dur: 4.0, speaker: '',
+      text: '街頭ビジョンのニュースも消え、白地に黒文字の「本日の公式通達」だけが切り替わっている。通行人は全員、無言で前だけを見て歩いている。' },
+    { cam: commsCam, look: commsLook, dur: 4.5, speaker: '通りかかった会社員',
+      text: '「すみません、ここのカフェって……」「何だその黒い飲み物は。カフェ？ 聞いたことがない。ここは昔から広報窓口だ」' },
+    { cam: commsCam, look: commsLook, dur: 3.6, title: 'タイムパトロール本部', subtitle: '緊急通信', alert: true,
+      speaker: '指令官', text: '応答しろ！ 歴史改変波を検知した。お前はまだ改変前の記憶を保っているな？',
+      onStart: () => sound.playAlarm() },
+    { cam: commsCam, look: commsLook, dur: 5.0, speaker: '指令官',
+      text: '現代の街から「カフェ」と「自由な報道」の系統が丸ごと消えかかっている。悪のタイムトラベラーが過去に潜り、歴史の分岐点を歪めたんだ。' },
+    { cam: commsCam, look: commsLook, dur: 5.5, speaker: '指令官',
+      text: '発生源は1675年12月のロンドン。当時、市民がコーヒーを飲みながら商売や政治を語り合っていた「コーヒーハウス」という店を、イングランド国王チャールズ2世が閉鎖しようとした事件がある。' },
+    { cam: commsCam, look: commsLook, dur: 5.5, speaker: '指令官',
+      text: '本来なら市民と商人の反発で閉鎖は撤回されるはずだった。だが干渉者の工作で、あと5日後に全面閉鎖が強行される流れへ傾いている。それが定着すれば、現代のカフェもニュースも永遠に戻らない。' },
+    { cam: commsCam, look: commsLook, dur: 5.0, speaker: '指令官',
+      text: '今から当時の服装と調査手帳を支給し、1675年ロンドンの波止場へ転送する。干渉者が裏で何を仕掛けたのかを暴き、5日後の王の決断に間に合わせろ！' },
+  ], () => {
+    recordFactWithToast('fact_modern_missing');
+    startDialogue([
+      L('端末', '転送を承認しますか。', { choices: [
+        { label: '承認して、1675年へ転送する', lines: [L('', '承認した。灰色の街が、白い川霧と光の粒子へ溶けていく——。')] },
+      ] }),
+    ], () => fadeTo(startWharfPrologue));
   });
 }
 
 function startWharfPrologue() {
   story.phase = 'wharf_prologue';
   story.slot = 0;
+  story.wharfTimer = 0; story.wharfRescued = false;
+  sound.setSilence(false);
   setLighting(0);
   teleport(0, 72, Math.PI);
   placeCharacters();
   showAreaLabel('1675年12月 — テムズ川波止場');
   updateObjective();
-  startDialogue([
-    L('', '気がつくと、石畳と川の匂いの中にいた。1675年12月、コーヒーハウス閉鎖令の5日前のロンドンだ。'),
-    L('荷役夫たち', '東インド船が沈んだってのに、宮殿は知らん顔か！ 俺たちの賃金はどうなる！'),
-    L('', '荷役夫たちが、身なりの良い男を取り囲んでいる。噂が本当かどうか、積荷と船の記録を自分の目で確かめよう。'),
-  ]);
+  playCinematic('prologue_wharf', [
+    { cam: [-6, 3.0, 70], look: [2.5, 1.6, 82], dur: 4.5, speaker: '',
+      text: '霧が晴れると、濡れた石畳の波止場にいた。カモメの声、馬車の車輪、石炭の煙。そしてすぐ目の前の、激しい怒号。' },
+    { cam: [6.5, 2.2, 76], look: [2.5, 1.6, 82], dur: 4.5, speaker: '荷役夫リーダー',
+      text: 'コーヒーハウスで聞いたぞ！ 積荷の船が沈んで、今月の賃金は払えねえってな！ お前ら貴族が隠してるんだろうが！' },
+    { cam: [5.5, 2.0, 78], look: [2.5, 1.6, 82], dur: 4.0, speaker: '追い詰められた男',
+      text: '落ち着け。船が沈んだなどという報告は受けていない。' },
+    { cam: [4.5, 1.8, 76], look: [1.5, 1.2, 80], dur: 4.5, speaker: '荷役夫リーダー',
+      text: '嘘つけ！ あそこの木箱は全部空っぽの偽装だって、店にいた見慣れない男が叫んでたぞ！' },
+    { cam: [2.6, 1.7, 71.5], look: [0.8, 0.3, 74.6], dur: 4.0, speaker: '',
+      text: '荷役夫が木箱の山を蹴り飛ばした。割れた箱から、真っ赤な香辛料の袋と濡れた荷札が、足元へ転がり落ちてきた。' },
+  ], () => updateObjective());
 }
 
 function confrontCrowd() {
@@ -806,13 +971,14 @@ function confrontCrowd() {
     L('', 'どう切り出す？', {
       choices: [
         {
-          label: '積荷と船の記録を示す',
-          hint: '茶葉の木箱は無傷で、船は入港済みだった',
+          label: '足元の袋と、背後の帆船を指差す',
+          hint: '香辛料は本物で、船は無傷で入港している',
           lines: [
-            L('あなた', '待ってくれ。あそこの茶葉の木箱を見たか。海水に浸かった形跡はない。船の記録にも「入港済み」とある。'),
-            L('あなた', '船は沈んでいない。誰かが、沈んだという噂だけを流したんだ。'),
-            L('荷役夫', '……本当だ、木箱は乾いてる。じゃあ、あの噂は誰が……？'),
-            L('', '群衆の怒りが、戸惑いに変わっていく。', { fact: 'fact_false_rumor' }),
+            L('あなた', '待ってくれ。足元の袋を見ろ。本物の香辛料が詰まっている。荷札には「今朝の日付・全量到着確認」とある。'),
+            L('あなた', 'そして背後を見ろ。無傷の帆船から、同じ箱が次々と荷下ろしされている。船は沈んでいない。'),
+            L('荷役夫', '……本当だ。じゃあ、コーヒーハウスで「船が沈んだ」って叫んでたあの男は、何者だ？'),
+            L('', '怒号が困惑に変わり、暴徒が散っていく。', { fact: 'fact_false_rumor' }),
+            L('', '「見慣れない男」——その言葉が、頭に残った。', { fact: 'fact_strange_man' }),
           ],
         },
         {
@@ -822,23 +988,55 @@ function confrontCrowd() {
           lines: [
             L('あなた', '落ち着け！ 騒いでも何も解決しない！'),
             L('荷役夫', 'うるせえ！ 根拠もなしに何を言う！'),
-            L('', '逆に火に油を注いだ。やはり、噂と実態の食い違いを具体的に示すしかない。'),
-            L('あなた', '……いや、聞いてくれ。積荷の木箱は無傷で、船の記録にも入港済みとある。船は沈んでいない。噂だけが流されたんだ。'),
-            L('荷役夫', '……木箱が、乾いてる。本当だ。じゃあ噂は誰が流したんだ？'),
-            L('', '群衆の怒りが、戸惑いに変わっていく。', { fact: 'fact_false_rumor' }),
+            L('', '逆に火に油を注いだ。やはり、目の前の事実を示すしかない。'),
+            L('あなた', '……いや、足元の袋と背後の船を見てくれ。香辛料は本物で、船は無傷で入港している。噂だけが流されたんだ。'),
+            L('荷役夫', '……本当だ。じゃあ「船が沈んだ」って叫んでたあの見慣れない男は、何者だ？'),
+            L('', '怒号が困惑に変わり、暴徒が散っていく。', { fact: 'fact_false_rumor' }),
+            L('', '「見慣れない男」——その言葉が、頭に残った。', { fact: 'fact_strange_man' }),
           ],
         },
       ],
     }),
-    L('身なりの良い男', '見事だ。噂に流されず、実態を確かめてから口を開く。……実は私はチャールズ2世。お忍びで波止場を見に来ていた。'),
-    L('チャールズ2世', 'コーヒーハウスを閉じるかどうか、5日後に決める。だが利害の絡む者ばかりで、誰の言葉も信用できん。'),
-    L('チャールズ2世', 'お前に5日間の特別調査を任せる。商人、発行者、治安責任者、市民——全員の表と裏を調べ、最終日に私へ直接進言せよ。'),
-    L('', '王の身分証と、整理用ノートを受け取った。集めた事実は手帳に記録され、関連する記録同士を結ぶと裏事情が見えてくる。', { fact: 'fact_king_mission' }),
-    L('チャールズ2世', 'まずは昼、コーヒーハウスへ行け。今朝の偽相場は、昨晩あの店から流れたという話だ。'),
+  ], () => playKingContract());
+}
+
+function playKingContract() {
+  if (dockersGroup) dockersGroup.visible = false;
+  playCinematic('prologue_king', [
+    { cam: [7, 2.4, 76], look: [2.5, 1.6, 82], dur: 4.0, speaker: '衛兵',
+      text: '陛下！ お忍びは危険と申し上げたはずです！——駆けつけた衛兵たちが、男の前で片膝をついた。' },
+    { cam: [5, 2.0, 78], look: [2.5, 1.6, 82], dur: 4.5, speaker: 'チャールズ2世',
+      text: '見事な目だな。あいつらは目の前に船があるのに、コーヒーハウスで聞いた嘘の方を信じた。' },
+    { cam: [5, 2.0, 78], look: [2.5, 1.6, 82], dur: 5.0, speaker: 'チャールズ2世',
+      text: 'だからあと5日で、ロンドンのコーヒーハウスをすべて閉鎖する布告を出すつもりだ。側近どもも全員、閉めろと言う。' },
+    { cam: [4, 1.9, 79], look: [2.5, 1.6, 82], dur: 5.5, speaker: 'チャールズ2世',
+      text: 'だが昔、私の父は民衆と議会に首を落とされた。閉めればまた暴動が起きるかもしれん。開け続ければ、さっきのような嘘が国を焼き尽くす。' },
+    { cam: [4, 1.9, 79], look: [2.5, 1.6, 82], dur: 4.5, speaker: 'チャールズ2世',
+      text: 'お前はロンドンのどの派閥の人間でもないな。……いいだろう、この真鍮の特別調査証を預ける。' },
+    { cam: [4, 1.9, 79], look: [2.5, 1.6, 82], dur: 5.0, speaker: 'チャールズ2世',
+      text: '5日後の昼、ホワイトホール宮殿へ来い。この街で何が起きているのか、お前の目で見た事実を私に突きつけろ。それで閉めるか残すか、私が決める。',
+      onStart: () => { recordFactWithToast('fact_king_mission'); } },
+    { cam: [0, 4.5, 62], look: [0, 2, 86], dur: 4.5, title: '1675年ロンドン', subtitle: 'コーヒーハウス閉鎖令',
+      speaker: '', text: '王が去った波止場で、遠くから教会の鐘が響く。白紙の革手帳に、今朝の事実を書き留めた。',
+      onStart: () => sound.playBell() },
   ], () => {
     unlockNotebook();
     story.phase = 'slots';
-    advanceSlot({ IR: -4, ID: -3 });
+    story.slot = 1;
+    story.prologueDone = true;
+    statsEngine.step({ IR: -4, ID: -3 });
+    setLighting(1);
+    placeCharacters();
+    teleport(0.5, -2.2, 0);
+    updateObjective();
+    playCinematic('prologue_coffee', [
+      { cam: [3.5, 2.2, 4], look: [0, 2.4, -4], dur: 4.0, speaker: '',
+        text: '1日目昼。煙草の煙とコーヒーの湯気が溢れる木造の扉。「1ペニーで入場可」の看板。' },
+      { cam: [1.8, 1.9, -3.2], look: [-1.2, 1.3, -5.5], dur: 4.5, speaker: '',
+        text: '扉を開けると、長い木製テーブルに商人や船長がぎっしり。派手な外套の商人がこちらを見て、急に声を潜め、卓上の紙を慌てて懐へ隠した。' },
+      { cam: [0.8, 1.8, -3.6], look: [-0.7, 0.9, -5.0], dur: 3.6, speaker: '',
+        text: '商人のすぐ隣に、空いた木製ベンチがある。' },
+    ], () => updateObjective());
   });
 }
 
@@ -865,17 +1063,18 @@ function slotEvent(id) {
     case 'funding_witness':
       endSlotDialogue([
         L('', '印刷所の路地裏。発行者が、顔を隠した相手から分厚い金袋を受け取っている。'),
-        L('資金の相手', '号外はもっと煽れ。「カトリックの陰謀」だ。街が騒ぐほど、宮殿は閉鎖に動く。'),
+        L('フードの人物', '号外はもっと煽れ。「カトリックの陰謀」だ。街が騒ぐほど、宮殿は閉鎖に動く。原稿も渡しておく。'),
         L('新聞発行者', '……分かってる。部数も伸びるしな。だが、やりすぎれば俺の首も危ない。'),
-        L('', '言論の自由を掲げる発行者の裏で、資金が流れていた。', { fact: 'fact_publisher_funding' }),
+        L('', '言論の自由を掲げる発行者の裏で、資金が流れていた。あのフードの人物は、波止場の「見慣れない男」と同じ雰囲気だ。', { fact: 'fact_publisher_funding' }),
       ], { IR: 4 });
       break;
     case 'ledger':
       endSlotDialogue([
         L('船員', 'あんた、帳簿が見たいのかい。偽相場の朝、値崩れした茶葉を買い叩いたのは有力商人の仲間だよ。'),
         L('小商人', '俺は噂を信じて積荷を手放した。あいつらは噂が嘘だと知っていたんだ……。'),
-        L('', '帳簿の数字と証言が一致した。偽相場はライバル潰しの道具だった。', { fact: 'fact_ledger' }),
-      ], { IP: 3, ID: 3 });
+        L('船員', 'だがな、仲間の計略だけじゃ波止場全体は騒がねえ。見慣れない男が便乗して、荷役夫の怒りを煽って回ったんだ。'),
+        L('', '帳簿の数字と証言が一致した。偽相場はライバル潰しの道具で、そこへ誰かが油を注いで暴動へ拡大させた。', { fact: 'fact_ledger' }),
+      ], { IR: -14, IP: -10 });
       break;
     case 'husband_talk':
       endSlotDialogue([
@@ -894,7 +1093,7 @@ function slotEvent(id) {
         L('恨む市民の妻', '……っ。あたしだって、最初は店のせいだなんて思ってなかった。'),
         L('恨む市民の妻', '生活費を援助するから、閉鎖を求める嘆願書に署名してくれって、持ちかけられたんだよ。金に困って、断れなかった。'),
         L('', '訴えの裏には、生活費と引き換えの嘆願書という取引があった。', { fact: 'fact_wife_bargain' }),
-      ], { ID: -3, IR: -2 });
+      ], { ID: -10 });
       break;
     }
     case 'merchant_confront': {
@@ -906,6 +1105,7 @@ function slotEvent(id) {
           : '偽相場で得をしたのがあんたの仲間だという話を聞いた。'),
         L('商人', '……認めよう。仲間の計略を知りながら、黙っていた。店の信用が傷つけば、閉鎖論に口実を与えるからだ。'),
         L('商人', 'だが本音も聞いてくれ。この店が消えれば、船便も保険も止まり、オランダに海の主導権を奪われる。それだけは本当なんだ。'),
+        L('商人', 'それと……昨晩、店の奥で偽相場を叫んでいた見慣れない男。あれは仲間じゃない。誰だか分からんが、怒りを暴動へ向ける手際だけは妙に鮮やかだった。'),
         L('', '不正の隠蔽と、貿易競争への本物の恐怖。商人の表と裏が両方見えた。', { fact: 'fact_merchant_confession' }),
       ], { IV: 2, IR: -3 });
       break;
@@ -914,6 +1114,7 @@ function slotEvent(id) {
       endSlotDialogue([
         L('', '治安責任者の執務机。書類の束の中に、名前の並んだ紙があった。'),
         L('', '「議会派有力者 一覧 — 閉鎖令布告と同時に拘束」。治安責任者は、政敵の逮捕リストを用意していた。', { fact: 'fact_arrest_list' }),
+        L('', 'その下には「議会派がコーヒーハウスで反乱を企んでいる」という密告書。差出人は不明で、文面だけがやけに整っている。', { fact: 'fact_false_letter' }),
         L('治安責任者', '……何を見ている。内戦を防ぐための備えだ。お前には関係ない。'),
         L('', '「内戦防止」の主張の裏に、権力拡大の狙いが見えた。'),
       ], { IA: 4 });
@@ -927,8 +1128,11 @@ function slotEvent(id) {
           : '路地裏で金を受け取っていたな。号外の話はどこまで本当なんだ。'),
         L('新聞発行者', '……ちっ。認めるよ。根拠のないスキャンダルも、カトリック陰謀論も、売れるから書いた。資金ももらった。'),
         L('新聞発行者', 'だがな、俺の新聞がなきゃ、宮殿の横暴を誰が暴く。嘘も真実も、同じ印刷機から出てくるんだ。'),
-        L('', '煽動の裏側と、それでも残る言論の役割。発行者の表と裏が見えた。', { fact: 'fact_publisher_confront' }),
-      ], { IR: -4, IV: 1 });
+        L('新聞発行者', '資金を渡したフードの男は、原稿まで用意してやがった。あいつが波止場の噂も、宮殿への密告も仕掛けたんだろう。'),
+        L('新聞発行者', 'だが覚えておけ。干渉者がいなくても、民衆は事実ではなく怒りをぶつける敵を求めている。それがこの街だ。'),
+        L('', '煽動の裏側と、それでも残る言論の役割。扇動ルートが確定した。', { fact: 'fact_publisher_confront' }),
+        L('', '偽相場、資金、偽密告書——3つの工作は、一人の干渉者によるものだ。', { fact: 'fact_interferer_route' }),
+      ], { IR: -12, IV: 1 });
       break;
     }
     case 'king_mid':
@@ -937,14 +1141,23 @@ function slotEvent(id) {
         L('チャールズ2世', '父王は、集まった民衆の前で処刑された。集会というものが、私は今も恐ろしい。'),
         L('チャールズ2世', 'だが商人の税がなければ財政は回らん。店を閉じれば経済が止まり、開けば噂が暴れる。どちらも地獄だ。'),
         L('', '王の恐怖と、財政の現実。その板挟みが、閉鎖令を巡る判断の核心だった。', { fact: 'fact_king_fear' }),
+        L('チャールズ2世', '裏で糸を引く者がいることも聞いた。だがその者を止めても、私の恐怖も、商人の欲も、民衆の生活苦も消えはしない。'),
         L('チャールズ2世', '明日の進言、楽しみにしている。証拠の線を、できるだけ多く結んでこい。'),
       ], { IA: -2 });
+      break;
+    case 'hideout_raid':
+      endSlotDialogue([
+        L('', '印刷所の裏手、空き家の二階。扉を開けると、フードの人物が窓から夜の路地へ逃げていくところだった。'),
+        L('', '残されていたのは、扇動の原稿の束、資金の残り、そしてこの時代にはないはずの道具。工作の証拠を押収した。', { fact: 'fact_hideout' }),
+        L('', '干渉者の強制力は断ち切られた。だが王の恐怖も、商人の欲も、民衆が怒りの矛先を求める現実も、消えてはいない。'),
+        L('', 'その頃、広場では市民と衛兵が衝突寸前だったらしい。今夜はもう回れない。'),
+      ], { IR: -10, IA: -6 }, '4日目夜：市民と衛兵の衝突仲裁を見逃した');
       break;
     case 'evidence_recovery':
       endSlotDialogue([
         L('', '印刷所の路地で、捨てられた原稿の束を回収した。陰謀論の号外の下書きと、資金の覚書だ。'),
         L('', '証拠はさらに固まった。だがその頃、広場では市民と衛兵が衝突寸前だったらしい。'),
-      ], { IR: -3 }, '4日目夜：市民と衛兵の衝突仲裁を見逃した');
+      ], { IR: -3 }, '4日目夜：干渉者の潜伏先への踏み込みと衝突仲裁を見逃した');
       break;
     case 'mediate':
       endSlotDialogue([
@@ -953,12 +1166,18 @@ function slotEvent(id) {
         L('あなた', '待て。明日の進言で店の扱いが決まる。今夜ここで血を流せば、その判断自体が歪む。双方、下がってくれ。'),
         L('', 'にらみ合いは、かろうじて収まった。噂と取り締まりが互いを煽る連鎖を、肌で感じた。', { fact: 'fact_crisis' }),
         L('', 'その頃、印刷所の路地に残っていた証拠は、誰かに持ち去られたらしい。'),
-      ], { ID: -5, IA: -3 }, '4日目夜：印刷所の証拠回収を見逃した');
+      ], { ID: -12, IA: -10 }, '4日目夜：干渉者の潜伏先への踏み込みと証拠回収を見逃した');
       break;
   }
 }
 
 function finalAudience() {
+  playCinematic('audience', [
+    { cam: [64, 2.6, -1.5], look: [64, 1.7, -9], dur: 4.5, speaker: '',
+      text: '謁見の間。王の背後には、治安責任者、商人、そして恨む市民の妻が無言で並んでいる。誰かの生活を潰して、別の誰かを救う進言になる。' },
+  ], () => finalAudienceDialogue());
+}
+function finalAudienceDialogue() {
   const summary = notebook.getSummary();
   story.persuasion = summary.persuasion;
   const weak = story.persuasion === 'weak';
@@ -1000,7 +1219,11 @@ function startEpilogue() {
     teleport(0, 14, 0);
     showAreaLabel(e.londonTitle);
     updateObjective();
-    startDialogue(e.londonLines.map((t) => L('', t)));
+    playCinematic('epilogue_timelapse', [
+      { cam: [10, 5.5, 22], look: [0, 2.5, -4], dur: 4.5, title: e.londonTitle, subtitle: '数年後',
+        speaker: '', text: '同じ大通りが、季節を重ねて姿を変えていく。あの日の判断が、街の形になった。' },
+      { cam: [5, 2.6, 13], look: [0, 1.8, 0], dur: 4.5, speaker: '', text: e.londonLines[0] },
+    ], () => startDialogue(e.londonLines.slice(1).map((t) => L('', t))));
   });
 }
 
@@ -1012,9 +1235,17 @@ function startModernEpilogue() {
   setLighting('modern');
   fadeTo(() => {
     teleport(0, -158, 0);
+    if (story.ending !== 'closure') {
+      if (worldData.districts.modernAlive) worldData.districts.modernAlive.visible = true;
+      if (worldData.districts.modernChanged) worldData.districts.modernChanged.visible = false;
+      scene.background.setHex(0x8d979f); scene.fog.color.setHex(0x8d979f);
+    }
     showAreaLabel(ENDINGS[story.ending].modernTitle);
     updateObjective();
-    startDialogue(ENDINGS[story.ending].modernLines.map((t) => L('', t)));
+    playCinematic('epilogue_return', [
+      { cam: [7, 3.2, -155], look: [-10, 2, -168], dur: 4.5, title: ENDINGS[story.ending].modernTitle, subtitle: '現代への帰還',
+        speaker: '', text: 'カメラが引き戻される。数百年の先、現代の交差点。あの朝と、同じ場所だ。' },
+    ], () => startDialogue(ENDINGS[story.ending].modernLines.map((t) => L('', t))));
   });
 }
 
@@ -1048,6 +1279,7 @@ function freeTalk(id) {
     security: [L('治安責任者', '集会は火種だ。それだけは忘れるな。')],
     wife: [L('恨む市民の妻', '生活が苦しいのは本当なんだよ。店のせいかどうかは、別としてね。')],
     husband: [L('日雇いを探す夫', '仕事の口を探してる。心当たりはないかい。')],
+    interferer: [L('フードの人物', '……。')],
   }[id];
   if (lines) startDialogue(lines);
 }
@@ -1057,45 +1289,21 @@ function getStoryInteractables() {
   const add = (id, x, z, label, action, radius = 2.6) => list.push({ id, pos: new THREE.Vector3(x, 0, z), label, action, radius });
   const slot = story.slot;
 
-  if (story.phase === 'modern') {
-    add('cafe', -10.4, -168, '[E] 閉まった喫茶店を調べる', () => examineModern('cafe', [
-      L('', 'シャッターの降りた喫茶店。「閉店」の貼り紙が色褪せている。'),
-      L('', 'この街には、人々が集まって語り合う場所が、ひとつもない。'),
-    ]));
-    add('kiosk', 8.8, -166, '[E] 売店を調べる', () => examineModern('kiosk', [
-      L('', '売店の棚に新聞はない。「新聞は扱っていません」の札だけが掛かっている。'),
-      L('', '自由なニュースというものが、この街から消えている。'),
-    ]));
-    add('plaza', 0, -161, '[E] 静かな広場を見回す', () => examineModern('plaza', [
-      L('', '広場に人の姿はまばらで、誰も誰とも話していない。'),
-      L('', '議論も、噂話も、集まる場所もない。静かで、空っぽな街だ。'),
-    ]), 3.2);
-    if (story.examined.size >= 3) {
-      add('plaque', 0, -182.4, '[E] 記念碑を読む', () => {
-        startDialogue([
-          L('', '「この地にコーヒーハウスがあった」——1675年、閉鎖令の審議の末に消えた、と刻まれている。'),
-          L('', 'あの時、判断が違っていたら。この街の日常は、まだあったのかもしれない。'),
-          L('', '記念碑に触れた瞬間、石畳と川の匂いが押し寄せてきた——。'),
-        ], () => fadeTo(startWharfPrologue));
-      });
-    }
-    return list;
-  }
-
+  if (story.phase === 'modern') return list;
   if (story.phase === 'wharf_prologue') {
-    add('cargo', 5.2, 93.6, '[E] 積荷の木箱を調べる', () => {
+    add('sack', 0.8, 74.6, '[E] 足元の袋と荷札を覗き込む', () => {
       startDialogue([
-        L('', '茶葉の木箱は無傷で、潮の匂いもしない。沈没した船の積荷ではありえない。'),
-      ], () => { story.evidence.add('cargo'); recordFactWithToast('fact_cargo_intact'); updateObjective(); });
-    });
-    add('manifest', -0.5, 92.6, '[E] 船の記録を読む', () => {
+        L('', '袋は空っぽではなく、本物の香辛料が詰まっている。荷札には「今朝の日付・全量到着確認」の刻印がある。'),
+      ], () => { story.evidence.add('sack'); recordFactWithToast('fact_cargo_intact'); updateObjective(); });
+    }, 2.4);
+    add('ship', 0, 87, '[E] 背後の帆船を見る', () => {
       startDialogue([
-        L('', '記録板には「東インド船 入港済み」とある。沈没の知らせは、どこにもない。'),
-      ], () => { story.evidence.add('manifest'); recordFactWithToast('fact_cargo_intact'); updateObjective(); });
-    });
+        L('', '暴徒たちの背後の桟橋で、無傷の大型帆船から同じ木箱が次々と荷下ろしされている。船は沈んでいない。'),
+      ], () => { story.evidence.add('ship'); recordFactWithToast('fact_cargo_intact'); updateObjective(); });
+    }, 4.0);
     add('crowd', 2.5, 78.6, story.evidence.size >= 2 ? '[E] 群衆に食い違いを指摘する' : '[E] 群衆の様子を見る', () => {
       if (story.evidence.size >= 2) confrontCrowd();
-      else startDialogue([L('', '荷役夫たちが身なりの良い男を取り囲んでいる。まず積荷と船の記録を確かめよう。')]);
+      else startDialogue([L('', '荷役夫たちが男を取り囲んでいる。まず足元の袋と、背後の船を確かめよう。')]);
     }, 3.0);
     return list;
   }
@@ -1151,6 +1359,7 @@ function getStoryInteractables() {
     9: [['publisher_confront', -62, 3.4, '[E] 発行者を追及する']],
     10: [['king_mid', 64, -8.6, '[E] 王と中間報告をする']],
     11: [
+      ['hideout_raid', -70, 21.4, '[E] 干渉者の潜伏先へ踏み込む（印刷所の裏手）'],
       ['evidence_recovery', -67, 17.5, '[E] 証拠を回収する（印刷所）'],
       ['mediate', 6, 10.5, '[E] 市民と衛兵の間に入る（広場）'],
     ],
@@ -1307,6 +1516,7 @@ async function init() {
   setLighting('modern');
   updateObjective();
   placeCharacters();
+  const qaJump = params.has('qaEnding') || params.has('qaSlot');
   // QA jumps (hidden, not part of player UI): ?qaSlot=N / ?qaEnding=closure|conditional|free
   if (params.has('qaEnding') && ENDINGS[params.get('qaEnding')]) {
     story.ending = params.get('qaEnding');
@@ -1324,6 +1534,7 @@ async function init() {
     updateObjective();
   }
 
+  if (!qaJump) startPrologue();
   // Initial camera placement & shader pre-warm (Playbook ch. 9/10)
   updateCamera(1.0);
   for (const lod of worldData.uniqueLODs) lod.update(camera);
@@ -1349,7 +1560,7 @@ async function init() {
         examined: story.examined.size, evidence: story.evidence.size,
         missed: [...story.missed], ending: story.ending,
         witness: story.witness.size, patrol: story.patrolVisited.size,
-        dialogueActive: dialogueState.active,
+        dialogueActive: dialogueState.active, cinematic: cine.active, cinematicName: cine.name,
         choices: dialogueState.script?.[dialogueState.index]?.choices?.length || 0,
       },
       drawCalls: renderer.info.render.calls,
@@ -1383,7 +1594,7 @@ async function init() {
     if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
     if (keys.has('d') || keys.has('arrowright')) ix += 1;
 
-    const moving = (ix * ix + iz * iz) > 0.02 && !notebook.isOpen && !dialogueState.active;
+    const moving = (ix * ix + iz * iz) > 0.02 && !notebook.isOpen && !dialogueState.active && !cine.active;
 
     if (moving) {
       if (playerState.mode === 'sit') {
@@ -1457,6 +1668,13 @@ async function init() {
       }
     }
 
+    if (story.phase === 'wharf_prologue' && !cine.active && !dialogueState.active && story.evidence.size === 0) {
+      story.wharfTimer += dt;
+      if (story.wharfTimer > 20 && !story.wharfRescued) {
+        story.wharfRescued = true;
+        startDialogue([L('追い詰められた男', 'そこの君、足元に落ちた荷札を見てくれ！')]);
+      }
+    }
     // Contextual action pill
     const act = !notebook.isOpen ? getCurrentContextAction() : null;
     if (ui.promptPill) {
@@ -1468,7 +1686,7 @@ async function init() {
       }
     }
 
-    updateCamera(dt);
+    if (cine.active) updateCinematic(dt); else updateCamera(dt);
 
     // Update LODs & InstancedMesh LOD buckets + frustum culling
     lodFrame += 1;

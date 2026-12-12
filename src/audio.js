@@ -154,4 +154,29 @@ export class SoundEngine {
       osc.stop(now + idx * 0.055 + 0.48);
     });
   }
+
+  playBell() {
+    if (!this.ctx || !this.master) return;
+    const t = this.ctx.currentTime;
+    for (const [f, g] of [[392, 0.16], [587, 0.08], [784, 0.05]]) {
+      const o = this.ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+      const gn = this.ctx.createGain();
+      gn.gain.setValueAtTime(g, t); gn.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
+      o.connect(gn); gn.connect(this.master); o.start(t); o.stop(t + 2.5);
+    }
+  }
+  playAlarm() {
+    if (!this.ctx || !this.master) return;
+    const t = this.ctx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const o = this.ctx.createOscillator(); o.type = 'square'; o.frequency.value = 880;
+      const gn = this.ctx.createGain();
+      gn.gain.setValueAtTime(0.05, t + i * 0.28); gn.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.28 + 0.2);
+      o.connect(gn); gn.connect(this.master); o.start(t + i * 0.28); o.stop(t + i * 0.28 + 0.22);
+    }
+  }
+  setSilence(on) {
+    if (!this.ctx || !this.ambGain) return;
+    this.ambGain.gain.setTargetAtTime(on ? 0.0 : 0.08, this.ctx.currentTime, 0.08);
+  }
 }

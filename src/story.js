@@ -62,8 +62,8 @@ export const SLOTS = [
     objective: '進言の前日。宮殿で王と二人きりで話し、王が本当に恐れているものを聞こう。',
   },
   {
-    day: 4, phase: 2, area: null, title: '最後の夜',
-    objective: '進言は明日。残った証拠を回収しに行くか、衝突しそうな市民と衛兵の間に入るか。今夜できるのはどちらか一方だ。',
+    day: 4, phase: 2, area: null, title: '干渉者との決着',
+    objective: '干渉者の潜伏先の目星がついた。踏み込んで工作を断ち切るか、残った証拠を回収するか、衝突寸前の市民と衛兵の間に入るか。今夜できるのは一つだけだ。',
   },
   {
     day: 5, phase: 0, area: null, title: '最終日の朝',
@@ -71,7 +71,7 @@ export const SLOTS = [
   },
   {
     day: 5, phase: 1, area: 'palace', title: '最終進言',
-    objective: '宮殿で、王と治安責任者と商人代表の前に立つ。手帳に結んだ因果を根拠に、進言しよう。',
+    objective: '宮殿の謁見の間。王の背後には治安責任者、商人、市民が並んでいる。誰かの生活を潰して誰かを救う進言を、手帳の因果を根拠に突きつけよう。',
   },
   {
     day: 5, phase: 2, area: 'coffee', title: 'その後の街',
@@ -85,6 +85,7 @@ export const CHARACTERS = {
   publisher: { id: 'publisher', name: '新聞発行者', asset: 'character_publisher', tint: null },
   security: { id: 'security', name: '治安責任者', asset: 'character_citizen', tint: 0x5e1f1f },
   wife: { id: 'wife', name: '恨む市民の妻', asset: 'character_citizen', tint: 0x6b4a5a },
+  interferer: { id: 'interferer', name: 'フードの人物', asset: 'character_citizen', tint: 0x1c1c22 },
   husband: { id: 'husband', name: '日雇いを探す夫', asset: 'character_citizen', tint: 0x3d4a3a },
 };
 
@@ -94,7 +95,7 @@ export const CHARACTER_PLACEMENT = [
   { king: [2.5, 82], merchant: null, publisher: null, security: null, wife: null, husband: null },
   { king: null, merchant: 'seat', publisher: 'seat', security: null, wife: null, husband: null },
   { king: null, merchant: null, publisher: null, security: [60, -2], wife: [-56, -52], husband: null },
-  { king: null, merchant: null, publisher: [-62, 2], security: null, wife: null, husband: null },
+  { king: null, merchant: null, publisher: [-62, 2], security: null, wife: null, husband: null, interferer: [-67, 19] },
   { king: null, merchant: null, publisher: null, security: null, wife: null, husband: null },
   { king: null, merchant: null, publisher: null, security: null, wife: null, husband: [1.8, -4.2] },
   { king: null, merchant: null, publisher: null, security: null, wife: [-56, -52], husband: null },
@@ -102,9 +103,9 @@ export const CHARACTER_PLACEMENT = [
   { king: null, merchant: null, publisher: null, security: [66, -12], wife: null, husband: null },
   { king: null, merchant: null, publisher: [-62, 2], security: null, wife: null, husband: null },
   { king: [64, -10], merchant: null, publisher: null, security: null, wife: null, husband: null },
-  { king: null, merchant: null, publisher: null, security: [60, -2], wife: [-56, -52], husband: null },
+  { king: null, merchant: null, publisher: null, security: [60, -2], wife: [-56, -52], husband: null, interferer: [-70, 20] },
   { king: null, merchant: [4, 4], publisher: [-60, 8], security: [60, -2], wife: [-56, -52], husband: null },
-  { king: [64, -10], merchant: [61.5, -7], publisher: null, security: [66.5, -7], wife: null, husband: null },
+  { king: [64, -10], merchant: [61.5, -7], publisher: null, security: [66.5, -7], wife: [64, -5.2], husband: null },
   { king: null, merchant: null, publisher: null, security: null, wife: null, husband: null },
 ];
 

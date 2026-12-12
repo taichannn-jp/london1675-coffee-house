@@ -22,6 +22,10 @@ export const FACT_CATALOG = {
   fact_arrest_list: { id:'fact_arrest_list', title:'逮捕リスト', source:'宮殿・執務室まわり', summary:'治安責任者は議会派有力者の逮捕リストを作っていた。閉鎖論の裏に権力拡大の狙いがある。' },
   fact_publisher_confront: { id:'fact_publisher_confront', title:'発行者の本音', source:'発行者への追及', summary:'発行者は部数と資金のため、根拠なきスキャンダルと陰謀論を煽っていたことを認めた。' },
   fact_king_fear: { id:'fact_king_fear', title:'王の恐れと財政', source:'王との中間報告', summary:'王は父王処刑の記憶から集会を恐れる一方、商人の税なしに財政が回らない現実も理解している。' },
+  fact_strange_man: { id:'fact_strange_man', title:'見慣れない男', source:'波止場の荷役夫', summary:'偽相場を店で叫んでいたのは、誰も見たことのない男だった。荷役夫の怒りを、意図して暴動へ向けた者がいる。' },
+  fact_false_letter: { id:'fact_false_letter', title:'偽の反乱密告書', source:'宮殿・執務室まわり', summary:'治安責任者のもとに届いた「議会派が店で反乱を企んでいる」という密告書。出所が不自然で、逮捕リストを正当化する材料になっていた。' },
+  fact_interferer_route: { id:'fact_interferer_route', title:'扇動の資金ルート', source:'発行者への追及', summary:'発行者へ資金を渡した相手と、偽相場を叫んだ男と、偽密告書の送り主。手口が一致し、同一人物の工作とみられる。' },
+  fact_hideout: { id:'fact_hideout', title:'干渉者の潜伏先', source:'最後の夜', summary:'印刷所の裏手の空き家から、扇動の原稿と資金の残り、時代に合わない道具が押収された。工作の強制力は断ち切られた。' },
   fact_crisis: { id:'fact_crisis', title:'街の衝突', source:'最後の夜', summary:'市民と衛兵が衝突寸前だった。噂と取り締まりが互いを煽り、街の空気は限界に近い。' },
 };
 
@@ -36,14 +40,19 @@ export const CAUSAL_LINKS = [
   { id:'link_husband_truth', pair:['fact_husband_job','fact_wife_claim'], title:'訴えと実態の食い違い', insight:'「入り浸って家庭が壊れた」という訴えと、仕事を探す夫の実態が食い違う。妻を追及できる。' },
   { id:'link_petition_plot', pair:['fact_wife_bargain','fact_security_claim'], title:'嘆願書の仕掛け', insight:'生活費と引き換えの嘆願書は、閉鎖論を後押しするために仕掛けられたものだった。' },
   { id:'link_security_ambition', pair:['fact_security_claim','fact_arrest_list'], title:'治安の名を借りた権力', insight:'「内戦防止」の主張の裏で、政敵の逮捕リストが用意されていた。' },
+  { id:'link_strange_man_rumor', pair:['fact_strange_man','fact_false_rumor'], title:'暴動へ向けられた怒り', insight:'偽相場は偶然広がったのではない。見慣れない男が荷役夫の怒りを、王のいる波止場へ向けていた。' },
+  { id:'link_funding_strange', pair:['fact_publisher_funding','fact_strange_man'], title:'同じ手口の工作', insight:'資金の受け渡しと偽相場の扇動。どちらも「街の対立に油を注ぐ」同じ手口だった。' },
+  { id:'link_letter_arrest', pair:['fact_false_letter','fact_arrest_list'], title:'偽密告と逮捕の口実', insight:'偽の密告書が、逮捕リストを「内戦防止」の名で正当化していた。' },
+  { id:'link_interferer_all', pair:['fact_interferer_route','fact_false_letter'], title:'干渉者の全体像', insight:'偽相場、資金、偽密告書。3つの工作は一人の干渉者によるものだった。だが止めても、人々の恐怖と欲は消えない。' },
   { id:'link_king_balance', pair:['fact_king_fear','fact_merchant_fear'], title:'王の板挟み', insight:'集会への恐怖と、商人の税への依存。王の判断は、恐怖と財政の板挟みの中で揺れている。' },
 ];
 
 export class NotebookSystem {
-  constructor({ sound, statsEngine, onStateChange }) {
+  constructor({ sound, statsEngine, onStateChange, onConnect }) {
     this.sound = sound;
     this.statsEngine = statsEngine;
     this.onStateChange = onStateChange;
+    this.onConnect = onConnect;
 
     this.collectedIds = [];
     this.connectedIds = [];
@@ -135,6 +144,7 @@ export class NotebookSystem {
       this.sound?.playConnect();
       this.render();
       this.onStateChange?.(this.getSummary());
+      this.onConnect?.(match);
       return { status: 'connected', link: match };
     }
 
