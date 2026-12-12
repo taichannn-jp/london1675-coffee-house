@@ -352,6 +352,31 @@ export function buildDistricts(ctx) {
   }
   box(modern, M.modernDark, 1.1, 1.9, 0.8, 11.6, 0.95, -176, 0, true);
   sign(modern, ['飲料'], 0.8, 0.7, 11.6, 1.35, -175.55, 0, { bg: '#b9c2c9', fg: '#4c545c' });
+  // --- modern daily life (before the change) / changed street (after) ---
+  const modernAlive = new THREE.Group(); modern.add(modernAlive);
+  sign(modernAlive, ['カフェ', 'コーヒーと朝刊'], 6.6, 1.5, -11.05, 3.9, -168, Math.PI / 2, { bg: '#f3e2c2', fg: '#5e3a16', border: '#c99749' });
+  plane(modernAlive, M.litWindow, 6.4, 2.6, -11.05, 1.55, -168, Math.PI / 2);
+  for (const [x, z] of [[-8.6, -165.5], [-8.6, -170.5], [-6.8, -168]]) {
+    cyl(modernAlive, M.wood, 0.55, 0.55, 0.08, x, 0.78, z, 14);
+    cyl(modernAlive, M.iron, 0.05, 0.05, 0.78, x, 0.39, z, 6);
+    character(modernAlive, 'character_citizen', x + 0.95, z, -Math.PI / 2, [0x7a8a99, 0x9a7a5a, 0x5a7a6a][Math.abs(Math.round(z)) % 3]);
+    character(modernAlive, 'character_citizen', x - 0.95, z + 0.4, Math.PI / 2, 0x8a6a7a);
+  }
+  sign(modernAlive, ['朝のニュース', '街角ビジョン'], 7.5, 2.6, 12.9, 6.4, -176, -Math.PI / 2, { bg: '#20303e', fg: '#eaf4ff', border: '#7ab' });
+  for (let i = 0; i < 4; i++)
+    plane(modernAlive, new THREE.MeshStandardMaterial({ map: signTexture([['朝刊', '夕刊', '週刊誌', '号外'][i]], { bg: '#f2f0ea', fg: '#22262b' }), side: THREE.DoubleSide }), 0.9, 1.25, 8.75, 1.25, -168.6 + i * 1.05, -Math.PI / 2);
+  const modernChanged = new THREE.Group(); modern.add(modernChanged);
+  sign(modernChanged, ['地域公式広報窓口'], 6.6, 1.5, -11.0, 3.9, -168, Math.PI / 2, { bg: '#d7dade', fg: '#3e454c', border: '#7d848c' });
+  plane(modernChanged, new THREE.MeshStandardMaterial({ color: 0x9aa4ac, roughness: 0.35 }), 6.4, 2.6, -11.0, 1.55, -168, Math.PI / 2);
+  sign(modernChanged, ['本日の公式通達'], 7.5, 2.6, 12.85, 6.4, -176, -Math.PI / 2, { bg: '#f2f2f2', fg: '#222', border: '#999' });
+  modernChanged.visible = false;
+  // bell tower above the coffeehouse plaza (interlude shots)
+  const bellTower = new THREE.Group(); group.add(bellTower);
+  box(bellTower, M.brick, 3.2, 15, 3.2, 16, 7.5, 16, 0, true);
+  box(bellTower, M.stone, 3.8, 2.6, 3.8, 16, 16.2, 16);
+  roof(bellTower, M.slate, 4.2, 4.2, 3.4, 16, 19.2, 16);
+  plane(bellTower, M.darkWindow, 1.4, 2.0, 16, 16.2, 14.05, Math.PI);
+  cyl(bellTower, M.brass, 0.55, 0.75, 1.0, 16, 15.9, 14.2, 12);
   // enclosure walls so the modern street is its own scene
   colliders.push(
     { minX: -14, maxX: 14, minZ: -156.5, maxZ: -155.5, label: 'modern_wall_s' },
@@ -445,7 +470,7 @@ export function buildDistricts(ctx) {
     group,
     crisis: { printCrowd: crisisPrintCrowd, palaceGuards: crisisPalaceGuards, riot: crisisRiot },
     endings: { closure: endingClosure, conditional: endingConditional, free: endingFree },
-    modernOpen, modernFree,
+    modernOpen, modernFree, modernAlive, modernChanged,
     character,
   };
 }
