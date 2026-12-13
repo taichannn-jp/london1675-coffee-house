@@ -162,3 +162,11 @@ GLB容量が大きい理由は512x512テクスチャ（albedo/normal/roughness�
 - 音: 自動再生制約でミュート再生＋字幕（台本の「音の落差」は字幕で明示）。音を出す場合は「タップして開始」画面が必要で、要相談。
 - QA（2026-12-12）: qa/verify_video_movies.mjs london — 再生・字幕表示・Spaceスキップ→指令官通信へ接続、コンソール/ページ/リクエストエラー0。スクショ recordings/video-prologue-qa.png 目視。ヘッドレスでは動画currentTimeが進まず壁時計フォールバックで字幕進行（実機未確認）。
 - push対象: src/main.js, src/videoMovie.js, assets/video/london-prologue-1.mp4.b64, assets/video/london-prologue-2.mp4.b64, STATUS_CHECKLIST.md, BUILD_LOG.md。公開push未実施。
+
+## 2026-12-13 Blender造形・質感強化（史実ディテール小物群）
+- 出典: 世界史の窓「コーヒーハウス」https://www.y-history.net/appendix/wh1003-075.html （小林章夫『コーヒー・ハウス』、臼井隆一郎『コーヒーが廻り世界史が廻る』等）とユーザー提供 ~/workspace/user/files/1675.md。
+- Blender新規アセット8点（blender/build_detail_assets.py、既存build_assets.pyのヘルパー・マテリアル再利用、LOD0/1/2）: long_table_set（長い共有テーブル＋ベンチ＋新聞・カップ・砂糖壺・パイプ・ろうそく）、candle_auction（ピン刺しろうそく競売台＋帳簿＋コイン＋砂糖塊）、mail_shelf（留め置き郵便棚・封筒と封蝋小包）、coffee_equipment（イブリック・豆挽き・豆麻袋・シュガーローフ・タバコ束・秤）、hanging_sign（吊り看板）、thames_ship（帆船14m）、cargo_stack（荷役の山）、mud_puddle（泥と水たまり）。
+- 配置: 店内中央に長テーブル、入口前景に競売台、西壁に郵便棚、カウンター裏に器具、外壁に吊り看板、広場・街道に泥と水たまり6点、広場脇・波止場に荷役5点、波止場川側に帆船。衝突10件追加、導線BFS確認済み。
+- payload: 新規b64合計約1.44MB、全体約3.84MB。既存アセット72ファイルmd5不変を確認。
+- QA: ローカル配信ヘッドレスで店内・広場・波止場を撮影、コンソール/ページ/リクエストエラー0。アセット単体Cyclesレンダー8点を目視確認（recordings/detail-assets/）。
+- 未検証: 実機スマホのFPS・ロード体感。既存プロシージャル船とBlender船が2隻並ぶ状態（置き換え判断待ち）。
