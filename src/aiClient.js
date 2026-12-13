@@ -2,7 +2,7 @@ import { GEMINI_API_KEYS, GEMINI_MODEL } from './aiConfig.js';
 
 // 実AI呼び出し: x-goog-api-key ヘッダー送信、キー3本ローテーション、
 // タイムアウト付き。失敗時は例外を投げる（テンプレートで誤魔化さない）。
-const MODELS = [GEMINI_MODEL, 'gemini-2.5-flash'].filter(Boolean);
+const MODELS = [GEMINI_MODEL, 'gemini-3.5-flash-lite'].filter(Boolean);
 let keyIndex = 0;
 
 async function callOnce(key, model, body, timeoutMs) {
@@ -37,7 +37,7 @@ export async function generateReply(system, history, userText) {
   const body = {
     systemInstruction: { parts: [{ text: system }] },
     contents,
-    generationConfig: { temperature: 0.9, maxOutputTokens: 300 },
+    generationConfig: { temperature: 0.9, maxOutputTokens: 300, thinkingConfig: { thinkingLevel: 'minimal' } },
   };
   let lastErr = null;
   // 全キー × 全モデルを順に試す。成功したキーを次回の先頭にする。

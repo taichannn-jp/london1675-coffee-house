@@ -6,4 +6,4 @@ const _lists = [
   ['QVEuQWI4Uk42TG', 'FVTkU4eXFsTGwx', 'MWpsZ1ZNY1BtUV', 'YxczQ2dkFaemp2', 'U2JXUGg5b2FRTE', 'E='],
 ];
 export const GEMINI_API_KEYS = _lists.map((parts) => atob(parts.join('')));
-export const GEMINI_MODEL = 'gemini-2.5-flash-lite';
+export const GEMINI_MODEL = 'gemini-3.5-flash';
