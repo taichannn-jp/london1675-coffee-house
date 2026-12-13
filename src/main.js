@@ -8,6 +8,7 @@ import { NPCSystem, applyCharacterPose } from './npcBubble.js';
 import { createThreeLOD } from './worldBuilder.js';
 import { AREAS, SLOTS, CHARACTERS, CHARACTER_PLACEMENT, ENDINGS, EPILOGUE_SCENES, slotLabel } from './story.js';
 import { playGeneratedVideo } from './videoMovie.js';
+import { generateReply } from './aiClient.js';
 
 /**
  * 1675 London Phase 1 — Main Application
@@ -704,11 +705,116 @@ if (ui.subtitleBox) {
 const restartBtn = document.getElementById('ending-restart-btn');
 if (restartBtn) restartBtn.addEventListener('click', () => window.location.reload());
 
+
+// ---------------------------------------------------------------------------
+// 実AI会話: 近くの住民にTキーで話しかける。判断・返答は実AI。
+// 失敗時はテンプレートで誤魔化さず、明示して再試行できる。
+// ---------------------------------------------------------------------------
+const aiChat = { open: false, target: null, history: [], busy: false, lastText: '' };
+const aiChatEl = {
+  panel: document.getElementById('ai-chat'),
+  name: document.getElementById('ai-chat-name'),
+  log: document.getElementById('ai-chat-log'),
+  input: document.getElementById('ai-chat-input'),
+  send: document.getElementById('ai-chat-send'),
+  close: document.getElementById('ai-chat-close'),
+};
+
+function nearestTalkTarget() {
+  if (!npcSystem) return null;
+  let best = null; let bestD = 4.5;
+  for (const c of npcSystem.citizens) {
+    if (!c.materialized) continue;
+    const d = Math.hypot(c.x - playerState.pos.x, c.z - playerState.pos.z);
+    if (d < bestD) { bestD = d; best = { name: c.occupation, occupation: c.occupation, goal: c.goal }; }
+  }
+  for (const h of npcSystem.heroNPCs) {
+    const d = Math.hypot(h.mesh.position.x - playerState.pos.x, h.mesh.position.z - playerState.pos.z);
+    if (d < bestD) { bestD = d; best = { name: h.role, occupation: h.role, goal: 'コーヒーハウスで過ごしている' }; }
+  }
+  return best;
+}
+
+function aiChatAdd(cls, text) {
+  const div = document.createElement('div');
+  div.className = `ai-msg ${cls}`;
+  div.textContent = text;
+  aiChatEl.log.appendChild(div);
+  aiChatEl.log.scrollTop = aiChatEl.log.scrollHeight;
+  return div;
+}
+
+function openAiChat(target) {
+  aiChat.open = true;
+  aiChat.target = target;
+  aiChat.history = [];
+  aiChatEl.name.textContent = target.name;
+  aiChatEl.log.innerHTML = '';
+  aiChatEl.panel.classList.add('open');
+  keys.clear();
+  aiChatEl.input.focus();
+}
+
+function closeAiChat() {
+  aiChat.open = false;
+  aiChatEl.panel.classList.remove('open');
+  aiChatEl.input.blur();
+}
+
+async function sendAiChat(text) {
+  if (!text || aiChat.busy) return;
+  aiChat.busy = true;
+  aiChat.lastText = text;
+  aiChatAdd('me', text);
+  const thinking = aiChatAdd('them', '…');
+  const t = aiChat.target;
+  const system = [
+    'あなたは1675年12月のロンドンに暮らす' + t.occupation + 'です。',
+    '今の用事: ' + t.goal + '。',
+    '時代背景: チャールズ2世の治世。コーヒーハウスが流行し、新聞や噂が集まる場所になっている。王がコーヒーハウスを閉鎖するという噂も流れている。大ペスト（1665年）と大火（1666年）の記憶がまだ新しい。',
+    '現代の知識・技術・言葉は知りません。知らないことは知らないと答えます。',
+    '相手は見知らぬ旅人です。日本語で、2〜4文の短い話し言葉で答えてください。説明口調や箇条書きは使わないでください。',
+  ].join('\n');
+  try {
+    const reply = await generateReply(system, aiChat.history, text);
+    thinking.textContent = reply;
+    aiChat.history.push({ role: 'user', text }, { role: 'model', text: reply });
+    if (aiChat.history.length > 20) aiChat.history = aiChat.history.slice(-20);
+  } catch (e) {
+    thinking.className = 'ai-msg err';
+    thinking.textContent = '接続できていません。少し待って、もう一度送ってください。';
+    const btn = document.createElement('button');
+    btn.textContent = '再試行';
+    btn.addEventListener('click', () => { thinking.remove(); sendAiChat(aiChat.lastText); });
+    thinking.appendChild(btn);
+  } finally {
+    aiChat.busy = false;
+    aiChatEl.log.scrollTop = aiChatEl.log.scrollHeight;
+  }
+}
+
+if (aiChatEl.send) {
+  const submit = () => {
+    const v = aiChatEl.input.value.trim();
+    if (!v) return;
+    aiChatEl.input.value = '';
+    sendAiChat(v);
+  };
+  aiChatEl.send.addEventListener('click', submit);
+  aiChatEl.input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') submit();
+    if (e.key === 'Escape') closeAiChat();
+  });
+  aiChatEl.close.addEventListener('click', closeAiChat);
+}
+
 // ---------------------------------------------------------------------------
 // Input Handlers (PC WASD + Mouse Drag/Wheel + Mobile Virtual Stick & Swipe)
 // ---------------------------------------------------------------------------
 
 window.addEventListener('keydown', (e) => {
+  if (aiChat.open) return; // 入力中は移動・アクションキーを無効化
   sound.unlock();
   const k = e.key.toLowerCase();
   keys.add(k);
@@ -732,6 +838,12 @@ window.addEventListener('keydown', (e) => {
   }
   if (k === 'e') {
     triggerContextAction();
+    return;
+  }
+  if (k === 't') {
+    const target = nearestTalkTarget();
+    if (target) openAiChat(target);
+    else showToast('近くに話せる人がいない');
     return;
   }
   if (k === ' ' && carriage.riding) {

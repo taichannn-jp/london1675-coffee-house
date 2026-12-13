@@ -602,6 +602,19 @@
     body.cinematic #subtitle-box { bottom: calc(9vh + 16px); }
     body.cinematic #opening-cue, body.cinematic #context-prompt, body.cinematic #notebook-toggle-btn { visibility: hidden; }
     #flash-overlay { position: fixed; inset: 0; background: #fff8ea; opacity: 0; pointer-events: none; z-index: 39; transition: opacity .12s; }
+    #ai-chat { position: fixed; right: 14px; bottom: 14px; width: min(340px, 88vw); z-index: 46; display: none; flex-direction: column; background: rgba(24,19,14,.94); border: 1px solid rgba(214,162,75,.65); border-radius: 14px; color: #f5e5c6; overflow: hidden; }
+    #ai-chat.open { display: flex; }
+    #ai-chat-head { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; border-bottom: 1px solid rgba(214,162,75,.35); font-size: 14px; }
+    #ai-chat-close { background: none; border: none; color: #f5e5c6; font-size: 16px; cursor: pointer; }
+    #ai-chat-log { max-height: 38vh; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; font-size: 14px; line-height: 1.55; }
+    .ai-msg { max-width: 86%; padding: 7px 10px; border-radius: 12px; white-space: pre-wrap; word-break: break-word; }
+    .ai-msg.me { align-self: flex-end; background: #3d5a3a; }
+    .ai-msg.them { align-self: flex-start; background: rgba(245,229,198,.14); }
+    .ai-msg.err { align-self: stretch; background: rgba(150,50,40,.35); }
+    .ai-msg button { margin-left: 8px; background: #6b4f26; color: #fff; border: none; border-radius: 8px; padding: 3px 10px; cursor: pointer; }
+    #ai-chat-form { display: flex; gap: 6px; padding: 9px 10px; border-top: 1px solid rgba(214,162,75,.35); }
+    #ai-chat-input { flex: 1; background: rgba(255,255,255,.08); border: 1px solid rgba(214,162,75,.4); border-radius: 9px; color: #fff; padding: 8px 10px; font-size: 14px; }
+    #ai-chat-send { background: #6b4f26; color: #fff; border: none; border-radius: 9px; padding: 8px 14px; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -616,7 +629,7 @@
     <div id="objective-title">現代の街</div>
     <div id="objective-text">この街には何かが足りない。歩いて、自分の目で確かめてみよう。</div>
     <div id="objective-next"></div>
-    <div class="controls-hint">移動：WASD / 矢印キー　ダッシュ：Shift　視点：ドラッグ　調べる・話す・馬車に乗る：E　手帳：N　会話を進める：スペース</div>
+    <div class="controls-hint">移動：WASD / 矢印キー　ダッシュ：Shift　視点：ドラッグ　調べる・馬車に乗る：E　近くの人と話す：T　手帳：N　会話を進める：スペース</div>
   </div>
   <div id="area-label"></div>
   <div id="choice-box"></div>
@@ -635,6 +648,15 @@
   <div id="flash-overlay"></div>
   <div id="toast-box"></div>
   <button id="context-prompt" type="button"></button>
+
+  <div id="ai-chat">
+    <div id="ai-chat-head"><span id="ai-chat-name"></span><button id="ai-chat-close" type="button">✕</button></div>
+    <div id="ai-chat-log"></div>
+    <div id="ai-chat-form">
+      <input id="ai-chat-input" type="text" placeholder="話しかける…" autocomplete="off">
+      <button id="ai-chat-send" type="button">送る</button>
+    </div>
+  </div>
 
   <div id="subtitle-box">
     <div id="subtitle-speaker"></div>

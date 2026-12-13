@@ -193,18 +193,7 @@ export function buildDistricts(ctx) {
   river.receiveShadow = true;
   box(wharf, M.stone, 90, 1.1, 2.2, 0, -0.1, 99.5, 0, true); // quay edge
   for (let i = 0; i < 7; i++) box(wharf, M.woodDark, 0.35, 1.6, 0.35, -24 + i * 8, 0.1, 101.5);
-  // ship
-  const ship = new THREE.Group(); ship.position.set(10, 0, 110); ship.rotation.y = -0.12; wharf.add(ship);
-  box(ship, M.woodDark, 17, 2.6, 4.6, 0, 1.0, 0);
-  box(ship, M.wood, 15, 1.4, 4.0, 0, 2.9, 0);
-  const bow = new THREE.Mesh(new THREE.ConeGeometry(2.3, 5.5, 4), M.woodDark);
-  bow.position.set(10.6, 1.3, 0); bow.rotation.set(0, Math.PI / 4, -Math.PI / 2); ship.add(bow);
-  for (const mx of [-4.5, 2.5]) {
-    cyl(ship, M.woodDark, 0.14, 0.2, 11, mx, 8, 0, 8);
-    const yard = cyl(ship, M.woodDark, 0.07, 0.07, 6.4, mx, 11.4, 0, 6); yard.rotation.x = Math.PI / 2;
-    plane(ship, M.sail, 5.6, 4.6, mx, 8.9, 0.1, Math.PI / 2);
-  }
-  sign(ship, ['東インド船'], 4.4, 1.1, 0, 3.0, -2.35, Math.PI);
+  // 船はBlender製 thames_ship 2隻（worldBuilder.jsで配置）
   // warehouses + market stalls
   building(wharf, -19, 74, 13, 9, 8.5, M.brick, 0, 0.35);
   building(wharf, 19, 74, 13, 9, 7.5, M.plaster, 0, 0.35);

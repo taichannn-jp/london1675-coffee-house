@@ -577,6 +577,8 @@ export async function loadAndBuildWorld(scene, statsEngine) {
   // retiring the procedural one is a separate call once the Blender
   // hull is verified in place.
   placeUnique('thames_ship', [-14, -0.4, 112], 0.08);
+  // 2隻目: 旧プロシージャル船の位置に、向きを変えて（船首が西向き）
+  placeUnique('thames_ship', [12, -0.4, 111], Math.PI - 0.14, 0.92);
 
   // 5. Instanced Shared Props across 3 LOD ranges (0-25m, 25-80m, 80m+)
   const instGroups = {
@@ -723,6 +725,7 @@ export async function loadAndBuildWorld(scene, statsEngine) {
     { minX: 7.35, maxX: 9.65, minZ: 95.35, maxZ: 97.65, label: 'cargo_wharf_east' },
     { minX: 19.8, maxX: 22.2, minZ: 91.8, maxZ: 94.2, label: 'cargo_wharf_far_east' },
     { minX: -21.5, maxX: -4.6, minZ: 109.2, maxZ: 114.8, label: 'thames_ship' },
+    { minX: 4.2, maxX: 19.8, minZ: 108.4, maxZ: 113.6, label: 'thames_ship_2' },
     // Plaza interactive & solid props
     { minX: 4.3, maxX: 6.5, minZ: 6.9, maxZ: 8.3, label: 'notice_board' },
     { minX: -10.3, maxX: -8.3, minZ: 0.3, maxZ: 1.6, label: 'crates_nw' },
