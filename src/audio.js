@@ -24,6 +24,12 @@ export class SoundEngine {
         this.master.gain.value = 0.28;
         this.master.connect(this.ctx.destination);
         this._setupAmbience();
+        // Create BGM elements synchronously inside the user gesture so the
+        // browser grants playback; sources are filled in asynchronously.
+        this._bgmMood = 'street';
+        this._bgmEls = { street: new Audio(), tension: new Audio() };
+        for (const el of Object.values(this._bgmEls)) { el.loop = true; el.volume = 0; }
+        this._armBgmRetry();
         this._setupBgm();
       }
       if (this.ctx.state === 'suspended') {
@@ -69,9 +75,29 @@ export class SoundEngine {
   // --- BGM: free-material orchestral tracks (Kevin MacLeod, CC BY 4.0,
   // incompetech.com). Street/indoors = "Heroic Age", tension = "Five Armies".
   // Files ship as .mp3.b64 text and are decoded at runtime.
+  // Autoplay policy: the async fetch+decode of .mp3.b64 can finish after
+  // the unlocking gesture expires, so play() gets rejected and BGM never
+  // starts. Retry on every subsequent gesture until playback succeeds.
+  _armBgmRetry() {
+    if (this._bgmRetryArmed) return;
+    this._bgmRetryArmed = true;
+    const retry = () => {
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      this._bgmApply();
+    };
+    for (const ev of ['pointerdown', 'keydown', 'touchstart']) {
+      window.addEventListener(ev, retry, { passive: true });
+    }
+    this._bgmRetryOff = () => {
+      for (const ev of ['pointerdown', 'keydown', 'touchstart']) {
+        window.removeEventListener(ev, retry);
+      }
+      this._bgmRetryArmed = false;
+    };
+  }
+
   async _setupBgm() {
-    this._bgmMood = 'street';
-    this._bgmEls = {};
+    if (!this._bgmEls) { this._bgmMood = 'street'; this._bgmEls = {}; }
     for (const [mood, file] of [['street', 'bgm-street'], ['tension', 'bgm-tension']]) {
       try {
         const res = await fetch(`./assets/audio/${file}.mp3.b64`);
@@ -81,8 +107,9 @@ export class SoundEngine {
         const bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
-        const el = new Audio(url);
+        const el = this._bgmEls[mood] || new Audio();
         el.loop = true; el.volume = 0;
+        el.src = url;
         this._bgmEls[mood] = el;
       } catch { /* BGM is optional */ }
     }
@@ -94,8 +121,10 @@ export class SoundEngine {
     const target = this._bgmMood === 'tension' ? 'tension' : 'street';
     for (const [mood, el] of Object.entries(this._bgmEls)) {
       if (mood === target) {
-        el.play().catch(() => {});
-        this._fadeEl(el, 0.32);
+        if (el.src && el.paused) {
+          el.play().then(() => this._bgmRetryOff?.()).catch(() => this._armBgmRetry());
+        }
+        this._fadeEl(el, this.muted ? 0 : 0.32);
       } else {
         this._fadeEl(el, 0, () => el.pause());
       }
@@ -106,7 +135,7 @@ export class SoundEngine {
     const from = el.volume, t0 = performance.now();
     const step = (now) => {
       const k = Math.min(1, (now - t0) / 1800);
-      el.volume = from + (to - from) * k;
+      el.volume = Math.min(1, Math.max(0, from + (to - from) * k));
       if (k < 1) requestAnimationFrame(step);
       else if (done) done();
     };

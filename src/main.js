@@ -1101,19 +1101,19 @@ function playInterlude(slot) {
 const CONTEXT_MOVIES = {
   1: { src: './assets/video/london-context-coffeehouse.mp4', lines: [
     { at: 0.5, speaker: '指令官', text: '「1675年のロンドン。コーヒーハウスは、1ペニー払えば誰でも入れる店だ」' },
-    { at: 3.4, speaker: '指令官', text: '「新聞を読み、仕事を紹介され、政治を議論する。情報は全部ここに集まる」' },
-    { at: 6.4, speaker: '指令官', text: '「だから王は、ここを閉めようとしている」' },
+    { at: 4.0, speaker: '指令官', text: '「新聞を読み、仕事を紹介され、政治を議論する。情報は全部ここに集まる」' },
+    { at: 8.0, speaker: '指令官', text: '「だから王は、ここを閉めようとしている」' },
   ] },
   4: { src: './assets/video/london-context-rumor.mp4', lines: [
     { at: 0.5, speaker: '', text: '「東インド船が沈んだらしい！」' },
-    { at: 2.8, speaker: '指令官', text: '「嘘の噂だ。だが皆が信じて茶葉を売り急ぎ、値段が崩れた」' },
-    { at: 5.4, speaker: '指令官', text: '「崩れた値段で買い叩いた者が、大きな利益を得た」' },
-    { at: 7.6, speaker: '指令官', text: '「誰が買ったかは、波止場の帳簿に残っている」' },
+    { at: 3.2, speaker: '指令官', text: '「嘘の噂だ。だが皆が信じて茶葉を売り急ぎ、値段が崩れた」' },
+    { at: 6.4, speaker: '指令官', text: '「崩れた値段で買い叩いた者が、大きな利益を得た」' },
+    { at: 9.6, speaker: '指令官', text: '「誰が買ったかは、波止場の帳簿に残っている」' },
   ] },
   6: { src: './assets/video/london-context-petition.mp4', lines: [
     { at: 0.5, speaker: '指令官', text: '「嘆願書は、市民が王に『店を閉めてくれ』と頼む署名の束だ」' },
-    { at: 3.6, speaker: '指令官', text: '「だが署名は金で買われていた。生活に困る妻に、男が金を渡している」' },
-    { at: 6.8, speaker: '指令官', text: '「市民の声に見せかけた工作だ。妻に直接確かめろ」' },
+    { at: 4.2, speaker: '指令官', text: '「だが署名は金で買われていた。生活に困る妻に、男が金を渡している」' },
+    { at: 8.4, speaker: '指令官', text: '「市民の声に見せかけた工作だ。妻に直接確かめろ」' },
   ] },
 };
 
@@ -1161,28 +1161,23 @@ function startPrologue() {
   // One scene per clip; the contrast is carried by the cut between them.
   // Subtitles are fragments of the scene itself (a voice, a breath, an alert),
   // never narration explaining the picture. Silence carries scene 2.
+  // Long-scene remake (2026-12-13): one scene = one ~20-27s file, subtitles
+  // spread over the whole scene (>=4s per line), flicker only at the
+  // history-rewrite cut inside scene 1 (baked in) and the transfer.
   playGeneratedVideo([
-    { src: './assets/video/london-prologue-1.mp4', lines: [
-      { at: 0.4, speaker: '店員', text: '「お待たせしました、ホットコーヒーです。いってらっしゃいませ！」' },
-      { at: 6.8, speaker: '', text: '……ふぅ。' },
+    { src: './assets/video/london-scene-modern.mp4', lines: [
+      { at: 0.6, speaker: '店員', text: '「お待たせしました、ホットコーヒーです。いってらっしゃいませ！」' },
+      { at: 5.2, speaker: '', text: '……ふぅ。' },
+      { at: 11.5, speaker: '会社員', text: '「何だその黒い飲み物は。カフェ？ 聞いたことがない。ここは昔から広報窓口だ」' },
+      { at: 21.5, speaker: '', text: '『歴史改変波検知』' },
     ] },
-    { src: './assets/video/london-prologue-2.mp4', flickerBefore: 'strong', lines: [
-      { at: 5.8, speaker: '会社員', text: '「何だその黒い飲み物は。カフェ？ 聞いたことがない。ここは昔から広報窓口だ」' },
-    ] },
-    { src: './assets/video/london-prologue-3.mp4', lines: [
-      { at: 6.8, speaker: '', text: '『歴史改変波検知』' },
-    ] },
-    // First meeting: the officer appears in person (protagonist is an ordinary
-    // modern person who knows nothing; player and protagonist learn together).
-    { src: './assets/video/london-officer-crowd.mp4', lines: [
-      { at: 1.2, speaker: '見知らぬ男', text: '「……おい、ちょっと待て。お前、今『カフェ』って言ったか？」' },
-      { at: 4.6, speaker: '見知らぬ男', text: '「まさか……さっきまでここにあった店を、覚えているのか？」' },
-      { at: 7.4, speaker: '見知らぬ男', text: '「ここは目立つ。今すぐこっちへ来い！」' },
-    ] },
-    { src: './assets/video/london-officer-alley.mp4', lines: [
-      { at: 0.5, speaker: '局員', text: '「俺はタイムパトロールの局員だ。悪のタイムトラベラーが過去に潜り、歴史を歪めた」' },
-      { at: 3.8, speaker: '局員', text: '「発生源は1675年12月のロンドン。あと5日で改変が定着すれば、元の世界は戻らない」' },
-      { at: 6.8, speaker: '局員', text: '「俺はもう跳べない。書き換わる前の世界を覚えているお前でなければ、歪みを見抜けない。力を貸してくれ」' },
+    { src: './assets/video/london-scene-officer.mp4', lines: [
+      { at: 1.0, speaker: '見知らぬ男', text: '「……おい、ちょっと待て。お前、今『カフェ』って言ったか？」' },
+      { at: 5.0, speaker: '見知らぬ男', text: '「まさか……さっきまでここにあった店を、覚えているのか？」' },
+      { at: 8.6, speaker: '見知らぬ男', text: '「ここは目立つ。今すぐこっちへ来い！」' },
+      { at: 11.2, speaker: '局員', text: '「俺はタイムパトロールの局員だ。悪のタイムトラベラーが過去に潜り、歴史を歪めた」' },
+      { at: 15.2, speaker: '局員', text: '「発生源は1675年12月のロンドン。あと5日で改変が定着すれば、元の世界は戻らない」' },
+      { at: 18.6, speaker: '局員', text: '「俺はもう跳べない。書き換わる前の世界を覚えているお前でなければ、歪みを見抜けない。力を貸してくれ」' },
     ] },
   ], () => {
     sound.setSilence(true);
@@ -1199,20 +1194,15 @@ function startPrologue() {
     ], () => {
       // Historical premise, in the commander's words, before landing in 1675.
       playGeneratedVideo([
-        { src: './assets/video/london-montage-era.mp4', lines: [
-          { at: 0.5, speaker: '', text: '一六七五年十二月、倫敦。目を開けたとき、私の足は石畳の上にあった。' },
-          { at: 3.8, speaker: '', text: '王政復古から十五年。大火を経て煉瓦と石で建て直されつつある街。だが政治の空気は穏やかではない。' },
-          { at: 7.0, speaker: '', text: '王の父は26年前の内戦で処刑された。王は今も、集まって議論する市民を恐れている。' },
-        ] },
-        { src: './assets/video/london-context-coffeehouse.mp4', lines: [
-          { at: 0.5, speaker: '', text: 'そしてコーヒーハウス。一杯一ペニーで誰でも入れる店が、数千軒もひしめいている。' },
-          { at: 3.8, speaker: '', text: '為替相場、海上保険、船の到着、新聞、そして王と議会の悪口まで。情報は全部ここに集まる。' },
-          { at: 7.0, speaker: '', text: '人々はこれを「ペニー・ユニヴァーシティ」と呼んだ。一ペニーで大学並みの知識が手に入る、と。' },
-        ] },
-        { src: './assets/video/london-montage-proclamation.mp4', lines: [
-          { at: 0.5, speaker: '', text: '王権にとって、これは危険な場所になり得る。1675年12月、王は全面閉鎖令を出す。' },
-          { at: 3.8, speaker: '', text: '本来なら市民と商人の猛反発で、布告は数日で撤回されるはずだった。' },
-          { at: 6.8, speaker: '', text: 'だが今回、その歴史が揺らいでいる。——前方から、怒号が聞こえてきた。' },
+        { src: './assets/video/london-scene-1675.mp4', flickerBefore: 'strong', lines: [
+          { at: 0.6, speaker: '', text: '一六七五年十二月、倫敦。目を開けたとき、私の足は石畳の上にあった。' },
+          { at: 4.6, speaker: '', text: '王政復古から十五年。大火を経て煉瓦と石で建て直されつつある街。だが政治の空気は穏やかではない。' },
+          { at: 8.8, speaker: '', text: '王の父は26年前の内戦で処刑された。王は今も、集まって議論する市民を恐れている。' },
+          { at: 12.6, speaker: '', text: 'そしてコーヒーハウス。一杯一ペニーで誰でも入れる店が、数千軒もひしめいている。' },
+          { at: 16.6, speaker: '', text: '為替相場、海上保険、船の到着、新聞、そして王と議会の悪口まで。情報は全部ここに集まる。' },
+          { at: 20.2, speaker: '', text: '人々はこれを「ペニー・ユニヴァーシティ」と呼んだ。一ペニーで大学並みの知識が手に入る、と。' },
+          { at: 23.2, speaker: '', text: '王権にとって、これは危険な場になり得る。1675年12月、王は全面閉鎖令を出す。' },
+          { at: 25.6, speaker: '', text: '本来なら市民と商人の猛反発で、布告は数日で撤回されるはずだった。だが今回、その歴史が揺らいでいる。——前方から、怒号が聞こえてきた。' },
         ] },
       ], () => fadeTo(startWharfPrologue), { autoStart: true });
     });
@@ -1994,6 +1984,7 @@ async function init() {
   if (ui.loading) ui.loading.classList.add('hidden');
   window.__LONDON1675__ = {
     isReady: true,
+    sound,
     statsEngine,
     notebook,
     playerState,

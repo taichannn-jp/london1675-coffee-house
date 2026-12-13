@@ -59,7 +59,7 @@ function ensureOverlay() {
     <div id="gen-video-title"><div class="t1"></div><div class="t2"></div></div>
     <div id="gen-video-sub"></div>
     <div id="gen-video-flash"></div>
-    <button id="gen-video-skip" type="button">スキップ (Space / Esc)</button>
+    <button id="gen-video-skip" type="button">スキップ (Esc)</button>
     <div id="gen-video-start"><div class="gv-start-main">タップして開始</div><div class="gv-start-sub">音が出ます</div></div>`;
   document.body.appendChild(el);
   overlay = {
@@ -91,18 +91,17 @@ export function playGeneratedVideo(clips, onDone, opts = {}) {
     o.el.classList.remove('on');
     window.removeEventListener('keydown', onKey, true);
     o.skip.removeEventListener('click', skipAll);
-    o.el.removeEventListener('click', onTap);
     window.__genVideoState = { playing: false, clip: idx };
   };
   const done = () => { if (finished) return; finished = true; cleanup(); onDone?.(); };
   const skipAll = (e) => { e?.stopPropagation?.(); done(); };
-  const onTap = (e) => { if (e.target !== o.skip) done(); };
+  // 画面タップ／Space では飛ばさない。会話を送るつもりの操作で
+  // ムービー全体が切れてしまうため。スキップはボタンと Esc のみ。
   const onKey = (e) => {
-    if (['Space', 'Escape', 'Enter'].includes(e.code)) { e.preventDefault(); e.stopPropagation(); done(); }
+    if (e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); }
   };
   window.addEventListener('keydown', onKey, true);
   o.skip.addEventListener('click', skipAll);
-  o.el.addEventListener('click', onTap);
   let started = false;
   const begin = (e) => {
     e?.stopPropagation?.();
@@ -128,7 +127,7 @@ export function playGeneratedVideo(clips, onDone, opts = {}) {
     if (finished) return;
     if (idx >= clips.length) { done(); return; }
     const clip = clips[idx];
-    if (idx > 0 || clip.flickerBefore) await flickerCut(clip.flickerBefore === 'strong');
+    if (clip.flickerBefore) await flickerCut(clip.flickerBefore === 'strong');
     if (finished) return;
     window.__genVideoState = { playing: true, clip: idx };
     o.title1.textContent = clip.title || '';
@@ -136,7 +135,33 @@ export function playGeneratedVideo(clips, onDone, opts = {}) {
     o.sub.innerHTML = '';
     o.video.src = await resolveVideoUrl(clip.src);
     o.video.currentTime = 0;
+    o.video.playbackRate = clip.rate || 1;
     o.video.muted = false; // tap-to-start gesture above unlocks sound
+    // 字幕が読める速さに合わせる（2026-12-13 本人指摘「5秒くらいで切れて
+    // 全体像が分からない」）。9秒クリップに40字前後の字幕が3行入ると
+    // 1行3秒弱で読み切れない。各行に文字数分の表示時間を確保し、
+    // 後ろの行を後ろへずらし、映像はその分だけゆっくり再生して
+    // 静止画にならないようにする。間（沈黙）の指定は元の時刻を守る。
+    const lines = [];
+    let cursor = 0;
+    for (const l of clip.lines || []) {
+      const chars = (l.text || '').length;
+      const need = chars < 10 ? 1.8 : Math.max(2.6, chars / 13);
+      const at = Math.max(l.at || 0, cursor);
+      lines.push({ ...l, at });
+      cursor = at + need;
+    }
+    let clipSeconds = Math.max(9.6, cursor + 0.4);
+    const applyRate = () => {
+      const dur = o.video.duration && Number.isFinite(o.video.duration) ? o.video.duration : 0;
+      // 長尺シーン（20秒超）は映像の長さまで切らない
+      if (dur) clipSeconds = Math.max(clipSeconds, dur / (clip.rate || 1));
+      o.video.playbackRate = dur
+        ? Math.min(clip.rate || 1, Math.max(0.55, dur / clipSeconds))
+        : (clip.rate || 1);
+    };
+    applyRate();
+    o.video.addEventListener('loadedmetadata', applyRate, { once: true });
     o.video.play().catch(() => { o.video.muted = true; o.video.play().catch(() => {}); });
     if (clips[idx + 1]) resolveVideoUrl(clips[idx + 1].src).catch(() => {});
     const startWall = performance.now();
@@ -144,15 +169,13 @@ export function playGeneratedVideo(clips, onDone, opts = {}) {
     const tick = () => {
       if (finished || idx !== myIdx) return;
       const wall = (performance.now() - startWall) / 1000;
-      const t = Math.max(o.video.currentTime, Math.min(wall, 9.2));
-      const lines = clip.lines || [];
       let cur = null;
-      for (const l of lines) if (t >= l.at) cur = l;
+      for (const l of lines) if (wall >= l.at) cur = l;
       const html = cur
         ? `${cur.speaker ? `<span class="gv-speaker">${cur.speaker}</span>` : ''}${cur.text}`
         : '';
       if (o.sub.innerHTML !== html) { o.sub.innerHTML = html; o.sub.classList.toggle('on', !!html); }
-      if (o.video.ended || wall > 9.6 || (o.video.duration && o.video.currentTime >= o.video.duration - 0.05)) {
+      if (wall >= clipSeconds) {
         idx += 1; playClip(); return;
       }
     };
