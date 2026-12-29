@@ -5,9 +5,8 @@ import { createThreeLOD, LOD_DIST_MID } from './worldBuilder.js';
  * 1675 London — Character Animation, Hero Seated NPCs & 40m Vision Bubble NPC System
  */
 
-export function applyCharacterPose(lodGroup, pose, phase, colorTint = null) {
+export function applyCharacterPose(lodGroup, pose, phase, appearance = null) {
   if (!lodGroup) return;
-  // Determine currently visible LOD level (or traverse active level)
   let target = lodGroup;
   if (lodGroup.isLOD) {
     const level = lodGroup.getCurrentLevel ? lodGroup.getCurrentLevel() : 0;
@@ -15,52 +14,57 @@ export function applyCharacterPose(lodGroup, pose, phase, colorTint = null) {
   }
   if (!target) return;
 
+  const tintPalette = typeof appearance === 'number'
+    ? { coat: appearance }
+    : appearance;
+
   target.traverse((node) => {
-    if (!node.name) return;
-    if (node.name.endsWith('_LegL')) {
-      if (pose === 'sit') node.rotation.x = -Math.PI * 0.46;
-      else if (pose === 'walk') node.rotation.x = Math.sin(phase) * 0.55;
-      else node.rotation.x = 0;
-    } else if (node.name.endsWith('_LegR')) {
-      if (pose === 'sit') node.rotation.x = -Math.PI * 0.46;
-      else if (pose === 'walk') node.rotation.x = -Math.sin(phase) * 0.55;
-      else node.rotation.x = 0;
-    } else if (node.name.endsWith('_ArmL')) {
-      if (pose === 'sit') node.rotation.x = -0.45 + Math.sin(phase * 1.4) * 0.14;
-      else if (pose === 'walk') node.rotation.x = -Math.sin(phase) * 0.48;
-      else node.rotation.x = Math.sin(phase * 0.6) * 0.05;
-    } else if (node.name.endsWith('_ArmR')) {
-      if (pose === 'sit') node.rotation.x = -0.55 + Math.cos(phase * 1.8) * 0.20;
-      else if (pose === 'walk') node.rotation.x = Math.sin(phase) * 0.48;
-      else node.rotation.x = -Math.sin(phase * 0.6) * 0.05;
-    } else if (node.name.endsWith('_Head')) {
-      if (pose === 'sit') {
-        node.rotation.y = Math.sin(phase * 0.9) * 0.22;
-        node.rotation.x = Math.sin(phase * 1.7) * 0.06;
-      } else if (pose === 'avoid') {
-        node.rotation.y = 0.35;
-        node.rotation.x = 0.18;
-      } else {
-        node.rotation.y = Math.sin(phase * 0.4) * 0.08;
-        node.rotation.x = 0;
-      }
-    } else if (node.name.endsWith('_Torso') && colorTint !== null) {
-      if (node.isMesh && !node.userData.tinted) {
-        if (Array.isArray(node.material)) {
-          node.material = node.material.map((m, idx) => {
-            if (idx === 0) {
-              const cloned = m.clone();
-              cloned.color.setHex(colorTint);
-              return cloned;
-            }
-            return m;
-          });
-        } else if (node.material) {
-          node.material = node.material.clone();
-          node.material.color.setHex(colorTint);
+    if (node.name) {
+      if (node.name.endsWith('_LegL')) {
+        if (pose === 'sit') node.rotation.x = -Math.PI * 0.46;
+        else if (pose === 'walk') node.rotation.x = Math.sin(phase) * 0.55;
+        else node.rotation.x = 0;
+      } else if (node.name.endsWith('_LegR')) {
+        if (pose === 'sit') node.rotation.x = -Math.PI * 0.46;
+        else if (pose === 'walk') node.rotation.x = -Math.sin(phase) * 0.55;
+        else node.rotation.x = 0;
+      } else if (node.name.endsWith('_ArmL')) {
+        if (pose === 'sit') node.rotation.x = -0.45 + Math.sin(phase * 1.4) * 0.14;
+        else if (pose === 'walk') node.rotation.x = -Math.sin(phase) * 0.48;
+        else node.rotation.x = Math.sin(phase * 0.6) * 0.05;
+      } else if (node.name.endsWith('_ArmR')) {
+        if (pose === 'sit') node.rotation.x = -0.55 + Math.cos(phase * 1.8) * 0.20;
+        else if (pose === 'walk') node.rotation.x = Math.sin(phase) * 0.48;
+        else node.rotation.x = -Math.sin(phase * 0.6) * 0.05;
+      } else if (node.name.endsWith('_Head')) {
+        if (pose === 'sit') {
+          node.rotation.y = Math.sin(phase * 0.9) * 0.22;
+          node.rotation.x = Math.sin(phase * 1.7) * 0.06;
+        } else if (pose === 'avoid') {
+          node.rotation.y = 0.35;
+          node.rotation.x = 0.18;
+        } else {
+          node.rotation.y = Math.sin(phase * 0.4) * 0.08;
+          node.rotation.x = 0;
         }
-        node.userData.tinted = true;
       }
+    }
+
+    if (tintPalette && node.isMesh && node.material && !node.userData.tinted) {
+      const tintMat = (m) => {
+        if (!m || !m.name) return m;
+        let hex = null;
+        if (m.name.startsWith('Mat_Coat') && tintPalette.coat != null) hex = tintPalette.coat;
+        else if (m.name.startsWith('Mat_Accent') && tintPalette.accent != null) hex = tintPalette.accent;
+        else if (m.name.startsWith('Mat_Skin') && tintPalette.skin != null) hex = tintPalette.skin;
+        else if (m.name.startsWith('Mat_Hair') && tintPalette.hair != null) hex = tintPalette.hair;
+        if (hex === null) return m;
+        const cloned = m.clone();
+        cloned.color.setHex(hex);
+        return cloned;
+      };
+      node.material = Array.isArray(node.material) ? node.material.map(tintMat) : tintMat(node.material);
+      node.userData.tinted = true;
     }
   });
 }
@@ -75,7 +79,10 @@ const OCCUPATIONS = [
   '船員',
 ];
 
-const COAT_COLORS = [0x4a3525, 0x2a3b4c, 0x5c2d26, 0x3b452d, 0x4b463d, 0x62452b, 0x2f2a33];
+const COAT_COLORS = [0x4a3525, 0x2a3b4c, 0x5c2d26, 0x3b452d, 0x4b463d, 0x62452b, 0x2f2a33, 0x513b2c, 0x33424a];
+const ACCENT_COLORS = [0x3c2e21, 0x4c3c2a, 0x2d382c, 0x54402b, 0x3b332e];
+const SKIN_COLORS = [0xdbb08e, 0xcfa07e, 0xc38e6a, 0xe2baa0, 0xb8815e];
+const HAIR_COLORS = [0x1c140e, 0x3a2414, 0x5c3e24, 0x2b2826, 0x7a654e, 0x4a2f1d];
 
 const ROUTES = [
   // Plaza loop A (near notice board & coffee house front)
@@ -137,6 +144,16 @@ const ROUTES = [
 
 export const BUBBLE_RADIUS = 40.0;
 
+// Time-of-day routines: morning gathers at the wharf, daytime at the market
+// and coffeehouse plaza, night at the tavern and tenements. Route indices
+// refer to ROUTES above.
+const PHASE_ROUTES = {
+  0: [5, 5, 3, 2, 6],        // morning: wharf & market, avenue, palace forecourt
+  1: [0, 1, 5, 8, 9, 4],     // day: plaza, market, streets, print alley
+  2: [7, 7, 0, 4, 1],        // night: tavern & tenements, plaza, print alley
+};
+const PHASE_GOALS = ['波止場で荷揚げと取引', '市場と店先で商いと噂話', '酒場と長屋へ帰る'];
+
 export class NPCSystem {
   constructor(scene, loadedAssets, statsEngine) {
     this.scene = scene;
@@ -154,12 +171,17 @@ export class NPCSystem {
     this.lastRumorText = '';
     this.lastRumorTime = 0;
 
-    // Hero NPCs inside Coffee House
+    // Hero NPCs inside Coffee House (men-only space per 1675 London custom)
     this.heroNPCs = this._createHeroNPCs();
 
-    // Background 24 London citizens managed by 40m vision bubble
-    this.citizens = this._initCitizenRecords(40);
-    this.meshPool = [];
+    // Background 48 London citizens managed by 40m vision bubble
+    this.citizens = this._initCitizenRecords(48);
+    this.meshPools = {
+      character_citizen: [],
+      character_citizen_dock: [],
+      character_citizen_gent: [],
+      character_citizen_woman: [],
+    };
   }
 
   _createHeroNPCs() {
@@ -173,7 +195,10 @@ export class NPCSystem {
     publisher.rotation.y = 0;
     this.group.add(publisher);
 
-    const patron = createThreeLOD(this.loadedAssets.character_citizen, 'hero_counter_patron');
+    const patron = createThreeLOD(
+      this.loadedAssets.character_citizen_gent || this.loadedAssets.character_citizen,
+      'hero_counter_patron'
+    );
     patron.position.set(2.3, 0, -7.85);
     patron.rotation.y = -0.35;
     this.group.add(patron);
@@ -185,6 +210,13 @@ export class NPCSystem {
     ];
   }
 
+  _pickArchetype(occ, i) {
+    if (occ === '荷役夫' || occ === '船員') return 'character_citizen_dock';
+    if (occ === '仲買商' || occ === '書記官') return 'character_citizen_gent';
+    if (i % 3 === 1) return 'character_citizen_woman';
+    return i % 2 === 0 ? 'character_citizen' : 'character_citizen_gent';
+  }
+
   _initCitizenRecords(count) {
     const records = [];
     for (let i = 0; i < count; i++) {
@@ -193,10 +225,23 @@ export class NPCSystem {
       const wp = route[wayIdx];
       const jitterX = ((i * 17) % 5 - 2) * 0.8;
       const jitterZ = ((i * 23) % 5 - 2) * 0.8;
+      const occupation = OCCUPATIONS[i % OCCUPATIONS.length];
+      const archetype = this._pickArchetype(occupation, i);
+      const scaleY = 0.94 + ((i * 11) % 13) * 0.01;
+      const scaleX = 0.95 + ((i * 7) % 11) * 0.012;
       records.push({
         id: `citizen_${i}`,
-        occupation: OCCUPATIONS[i % OCCUPATIONS.length],
-        clothingColor: COAT_COLORS[i % COAT_COLORS.length],
+        occupation,
+        archetype,
+        appearance: {
+          coat: COAT_COLORS[(i * 3) % COAT_COLORS.length],
+          accent: ACCENT_COLORS[(i * 5) % ACCENT_COLORS.length],
+          skin: SKIN_COLORS[(i * 2) % SKIN_COLORS.length],
+          hair: HAIR_COLORS[(i * 7) % HAIR_COLORS.length],
+        },
+        clothingColor: COAT_COLORS[(i * 3) % COAT_COLORS.length],
+        scaleX,
+        scaleY,
         money: 12 + (i * 7) % 65,
         mood: 0.35 + ((i * 13) % 50) / 100,
         goal: i % 3 === 0 ? '広場を見回る' : (i % 3 === 1 ? '珈琲店へ向かう' : '波止場の噂を運ぶ'),
@@ -217,12 +262,15 @@ export class NPCSystem {
   }
 
   _acquireCitizenMesh(record) {
-    let mesh = this.meshPool.pop();
+    const pool = this.meshPools[record.archetype] || this.meshPools.character_citizen;
+    let mesh = pool.pop();
     if (!mesh) {
-      mesh = createThreeLOD(this.loadedAssets.character_citizen, 'citizen_npc');
+      const asset = this.loadedAssets[record.archetype] || this.loadedAssets.character_citizen;
+      mesh = createThreeLOD(asset, record.archetype);
     }
     mesh.position.set(record.x, 0, record.z);
     mesh.rotation.y = record.rotY;
+    mesh.scale.set(record.scaleX, record.scaleY, record.scaleX);
     mesh.visible = true;
     this.group.add(mesh);
     this.spawnCount += 1;
@@ -237,12 +285,35 @@ export class NPCSystem {
     record.rotY = record.mesh.rotation.y;
     record.mesh.visible = false;
     this.group.remove(record.mesh);
-    this.meshPool.push(record.mesh);
+    const pool = this.meshPools[record.archetype] || this.meshPools.character_citizen;
+    pool.push(record.mesh);
     record.mesh = null;
     record.materialized = false;
     record.distanceBand = 'outside';
     this.despawnCount += 1;
     this.writeBackCount += 1;
+  }
+
+  // Slot transition: citizens head for the places their day takes them.
+  // They walk there on their routes (background citizens keep stepping too),
+  // so the town visibly redistributes instead of teleporting.
+  setPhase(phase) {
+    const pool = PHASE_ROUTES[phase] || PHASE_ROUTES[1];
+    this.citizens.forEach((c, i) => {
+      if (i % 10 >= 7) return; // a minority keeps its own rounds all day
+      const route = ROUTES[pool[i % pool.length]];
+      if (c.route === route) return;
+      c.route = route;
+      // enter the loop at the waypoint nearest to where they stand now
+      let best = 0; let bestD = Infinity;
+      route.forEach((wp, wi) => {
+        const d = Math.hypot(wp.x - c.x, wp.z - c.z);
+        if (d < bestD) { bestD = d; best = wi; }
+      });
+      c.wayIndex = best;
+      c.goal = PHASE_GOALS[phase] || c.goal;
+    });
+    this.phase = phase;
   }
 
   update(dt, playerPos, camera) {
@@ -316,7 +387,7 @@ export class NPCSystem {
             c.mesh,
             c.avoiding ? 'avoid' : 'walk',
             c.phase,
-            c.clothingColor
+            c.appearance
           );
         }
 

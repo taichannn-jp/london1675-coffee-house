@@ -422,6 +422,7 @@
       padding: 7px 10px; font-size: 13px; cursor: pointer; color: #271d14;
     }
     .relation-picker button:hover { background: #f3dfb8; }
+    #notebook-glossary p { font-size: 12px; line-height: 1.55; color: #4f3a25; margin: 0 0 7px; }
     .insight-chain { font-size: 12px; line-height: 1.55; color: #4d351d; margin-bottom: 3px; }
     .insight-rel { color: #8c2d19; font-weight: bold; white-space: nowrap; }
     #objective-next { margin-top: 5px; font-size: 13px; color: #ffd98a; font-weight: bold; }
@@ -506,8 +507,60 @@
     @media (hover: none) and (pointer: coarse), (max-width: 760px) {
       #touch-joystick { display: flex; }
       .notebook-body { grid-template-columns: 1fr; }
-
     }
+    /* Mobile Portrait (e.g. 390x844) */
+    @media (max-width: 600px) {
+      #opening-cue {
+        top: 8px; left: 8px; right: 8px; max-width: none;
+        padding: 7px 10px; font-size: 11.5px; line-height: 1.4;
+      }
+      #opening-cue .controls-hint { display: none; }
+      #objective-title { font-size: 12.5px; }
+      #objective-next { font-size: 11.5px; }
+      #area-label { top: auto; bottom: 168px; font-size: 16px; letter-spacing: 0.14em; }
+      #touch-joystick { left: 12px; bottom: 14px; width: 86px; height: 86px; }
+      #touch-joystick-knob { width: 34px; height: 34px; }
+      #notebook-toggle-btn { right: 12px; bottom: 16px; padding: 8px 13px; font-size: 13px; }
+      #trailer-replay-btn { right: 12px; bottom: 60px; padding: 5px 10px; font-size: 11.5px; }
+      #subtitle-box { bottom: 112px; width: 92vw; padding: 8px 12px; }
+      #subtitle-text { font-size: 13.5px; }
+      #context-prompt { bottom: 112px; font-size: 13px; padding: 7px 14px; white-space: nowrap; }
+      #choice-box { bottom: 116px; width: 92vw; }
+      .choice-btn { padding: 9px 12px; font-size: 13px; }
+      html body.cinematic #subtitle-box { bottom: calc(9vh + 60px); }
+    }
+    /* Mobile Landscape (e.g. 844x390) */
+    @media (max-height: 500px) and (max-width: 960px) {
+      #opening-cue {
+        top: 6px; left: 8px; max-width: 280px;
+        padding: 6px 9px; font-size: 11px; line-height: 1.35;
+      }
+      #opening-cue .controls-hint { display: none; }
+      #objective-title { font-size: 12px; margin-bottom: 2px; }
+      #objective-next { font-size: 11px; margin-top: 2px; }
+      #area-label { top: 10px; font-size: 15px; letter-spacing: 0.14em; }
+      #touch-joystick { left: 10px; bottom: 10px; width: 78px; height: 78px; }
+      #touch-joystick-knob { width: 30px; height: 30px; }
+      #notebook-toggle-btn { right: 10px; bottom: 10px; padding: 7px 12px; font-size: 12.5px; }
+      #trailer-replay-btn { right: 10px; bottom: 52px; padding: 4px 9px; font-size: 11px; }
+      #subtitle-box { bottom: 10px; width: min(440px, 56vw); padding: 7px 11px; }
+      #subtitle-text { font-size: 13px; line-height: 1.4; }
+      #context-prompt { bottom: 72px; font-size: 12.5px; padding: 6px 13px; }
+      #choice-box { bottom: 64px; width: min(480px, 68vw); gap: 5px; }
+      .choice-btn { padding: 7px 11px; font-size: 13px; }
+      .choice-hint { font-size: 11px; }
+      body.cinematic #cine-bar-top, body.cinematic #cine-bar-bottom { height: 7vh; }
+      html body.cinematic #subtitle-box { width: min(560px, 68vw); left: 40%; bottom: calc(7vh + 6px); }
+      body.cinematic #cine-skip { bottom: calc(7vh + 8px); padding: 6px 14px; font-size: 12.5px; }
+      .notebook-book { height: 94vh; }
+    }
+    #trailer-replay-btn {
+      position: fixed; right: 18px; bottom: 66px; z-index: 25;
+      background: rgba(28, 22, 16, 0.84); color: #f0dec0;
+      border: 1px solid rgba(201, 151, 73, 0.7); border-radius: 18px;
+      padding: 6px 12px; font-size: 12px; cursor: pointer;
+    }
+    body.cinematic #trailer-replay-btn { visibility: hidden; }
 
     #objective-title { font-weight: bold; color: #e6b45c; margin-bottom: 3px; font-size: 14px; }
     #area-label {
@@ -591,18 +644,31 @@
     #cine-bar-top, #cine-bar-bottom { position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 40; transition: height .6s ease; pointer-events: none; }
     #cine-bar-top { top: 0; } #cine-bar-bottom { bottom: 0; }
     body.cinematic #cine-bar-top, body.cinematic #cine-bar-bottom { height: 9vh; }
-    #cine-title { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 41; pointer-events: none; opacity: 0; transition: opacity .5s; text-align: center; padding: 0 24px; }
+    #cine-title { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 41; pointer-events: none; opacity: 0; transition: opacity .6s ease; text-align: center; padding: 0 24px; background: radial-gradient(ellipse at center, rgba(10,12,16,.46) 0%, rgba(10,12,16,.14) 52%, rgba(10,12,16,0) 78%); }
     #cine-title.visible { opacity: 1; }
-    #cine-title .t1 { color: #f5e5c6; font-size: clamp(26px, 5vw, 52px); font-weight: bold; letter-spacing: .12em; text-shadow: 0 2px 18px #000; }
-    #cine-title .t2 { color: #d8c9a8; font-size: clamp(13px, 2vw, 19px); margin-top: 12px; letter-spacing: .3em; text-shadow: 0 1px 10px #000; }
+    #cine-title .t1 { color: #f7e9cb; font-size: clamp(28px, 5.4vw, 56px); font-weight: bold; letter-spacing: .14em; text-shadow: 0 3px 22px rgba(0,0,0,.95), 0 0 8px rgba(0,0,0,.78); }
+    #cine-title .t2 { color: #e2d1ae; font-size: clamp(13px, 2.1vw, 19px); margin-top: 12px; letter-spacing: .32em; text-shadow: 0 2px 14px rgba(0,0,0,.95); }
     #cine-title.alert .t1 { color: #ff6b5e; }
     #cine-skip { position: fixed; right: 18px; bottom: calc(9vh + 14px); z-index: 42; display: none; background: rgba(20,16,12,.75); color: #f5e5c6; border: 1px solid rgba(214,162,75,.7); border-radius: 999px; padding: 8px 18px; font-size: 14px; cursor: pointer; }
     body.cinematic #cine-skip { display: block; }
     body.cinematic #subtitle-box { bottom: calc(9vh + 16px); }
-    body.cinematic #opening-cue, body.cinematic #context-prompt, body.cinematic #notebook-toggle-btn { visibility: hidden; }
+    body.cinematic #opening-cue, body.cinematic #context-prompt, body.cinematic #notebook-toggle-btn, body.cinematic #touch-joystick { visibility: hidden; }
     #flash-overlay { position: fixed; inset: 0; background: #fff8ea; opacity: 0; pointer-events: none; z-index: 39; transition: opacity .12s; }
+    #ai-chat { position: fixed; right: 14px; bottom: 14px; width: min(340px, 88vw); z-index: 46; display: none; flex-direction: column; background: rgba(24,19,14,.94); border: 1px solid rgba(214,162,75,.65); border-radius: 14px; color: #f5e5c6; overflow: hidden; }
+    #ai-chat.open { display: flex; }
+    #ai-chat-head { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; border-bottom: 1px solid rgba(214,162,75,.35); font-size: 14px; }
+    #ai-chat-close { background: none; border: none; color: #f5e5c6; font-size: 16px; cursor: pointer; }
+    #ai-chat-log { max-height: 38vh; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; font-size: 14px; line-height: 1.55; }
+    .ai-msg { max-width: 86%; padding: 7px 10px; border-radius: 12px; white-space: pre-wrap; word-break: break-word; }
+    .ai-msg.me { align-self: flex-end; background: #3d5a3a; }
+    .ai-msg.them { align-self: flex-start; background: rgba(245,229,198,.14); }
+    .ai-msg.err { align-self: stretch; background: rgba(150,50,40,.35); }
+    .ai-msg button { margin-left: 8px; background: #6b4f26; color: #fff; border: none; border-radius: 8px; padding: 3px 10px; cursor: pointer; }
+    #ai-chat-form { display: flex; gap: 6px; padding: 9px 10px; border-top: 1px solid rgba(214,162,75,.35); }
+    #ai-chat-input { flex: 1; background: rgba(255,255,255,.08); border: 1px solid rgba(214,162,75,.4); border-radius: 9px; color: #fff; padding: 8px 10px; font-size: 14px; }
+    #ai-chat-send { background: #6b4f26; color: #fff; border: none; border-radius: 9px; padding: 8px 14px; cursor: pointer; }
   </style>
-</head>
+<link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="icon.svg"></head>
 <body>
   <canvas id="game-canvas"></canvas>
 
@@ -615,7 +681,7 @@
     <div id="objective-title">現代の街</div>
     <div id="objective-text">この街には何かが足りない。歩いて、自分の目で確かめてみよう。</div>
     <div id="objective-next"></div>
-    <div class="controls-hint">移動：WASD / 矢印キー　ダッシュ：Shift　視点：ドラッグ　調べる・話す・馬車に乗る：E　手帳：N　会話を進める：スペース</div>
+    <div class="controls-hint">移動：WASD / 矢印キー　ダッシュ：Shift　視点：ドラッグ　調べる・馬車に乗る：E　近くの人と話す：T　手帳：N　会話を進める：スペース</div>
   </div>
   <div id="area-label"></div>
   <div id="choice-box"></div>
@@ -635,11 +701,21 @@
   <div id="toast-box"></div>
   <button id="context-prompt" type="button"></button>
 
+  <div id="ai-chat">
+    <div id="ai-chat-head"><span id="ai-chat-name"></span><button id="ai-chat-close" type="button">✕</button></div>
+    <div id="ai-chat-log"></div>
+    <div id="ai-chat-form">
+      <input id="ai-chat-input" type="text" placeholder="話しかける…" autocomplete="off">
+      <button id="ai-chat-send" type="button">送る</button>
+    </div>
+  </div>
+
   <div id="subtitle-box">
     <div id="subtitle-speaker"></div>
     <div id="subtitle-text"></div>
   </div>
 
+  <button id="trailer-replay-btn" type="button">映像トレーラー</button>
   <button id="notebook-toggle-btn" type="button">
     <span>手帳</span>
     <span id="notebook-badge">0/24</span>
@@ -677,6 +753,24 @@
           <div id="notebook-margin"></div>
           <h3>結んだ因果の記録</h3>
           <div id="notebook-insights"></div>
+          <h3>用語メモ・世界史出典</h3>
+          <div id="notebook-glossary">
+            <p><b>コーヒーハウス</b>　1652年にロンドンへ登場し、1660年の王政復古後に急増した社交場。モカ産コーヒーや新大陸の砂糖・タバコ（三角貿易）を嗜み、新聞閲覧・留め置き郵便・ろうそく競売・のちのロイズ保険につながる商取引が行われた。客は成人男子のみで女性は入れなかった。<br>参照：世界史の窓「<a href="https://www.y-history.net/appendix/wh1003-075.html" target="_blank" rel="noopener">コーヒーハウス</a>」「<a href="https://www.y-history.net/appendix/wh1001-064.html" target="_blank" rel="noopener">チャールズ2世</a>」「<a href="https://www.y-history.net/appendix/wh1001-065.html" target="_blank" rel="noopener">審査法</a>」</p>
+            <p><b>閉鎖令</b>　国王チャールズ2世が1675年12月に出そうとしたコーヒーハウス営業禁止の布告。市民や商人の猛反発を受け、課税による存続へ転じた（コーヒーへの課税は政府の収入にもなった）。</p>
+            <p><b>王政復古とチャールズ2世</b>　ピューリタン革命（1649年チャールズ1世処刑）後のクロムウェル没後、1660年にブレダの宣言を経て即位。1665年ペスト大流行、1666年ロンドン大火、第2次・第3次英蘭戦争、1670年ドーヴァーの密約、1673年審査法を経て議会との緊張が深まっていた。</p>
+            <p><b>新聞とジャーナリズム</b>　1665年『オクスフォード・ガゼット』（のちの『ロンドン・ガゼット』）やブロードサイド（一枚刷りの号外・ビラ）がコーヒーハウスに置かれて回覧され、近代世論の土台になった。</p>
+            <p><b>偽相場</b>　嘘の噂で物の値段をわざと崩すこと。「船が沈んだ」と流せば茶葉の値段が下がり、安く買い叩ける。</p>
+            <p><b>嘆願書</b>　市民が王へ出す要望の署名文書。集まれば「市民の声」として政策を動かす材料になる。</p>
+            <p><b>干渉者</b>　未来から来て歴史を歪める者。人の恐怖と欲に油を注ぐだけで、操りはしない。</p>
+            <p><b>出典（世界史の窓）</b><br>
+              ・コーヒーハウス: <a href="https://www.y-history.net/appendix/wh1003-075.html" target="_blank" rel="noopener">y-history.net/appendix/wh1003-075.html</a><br>
+              ・新聞とジャーナリズム: <a href="https://www.y-history.net/appendix/wh1003-076.html" target="_blank" rel="noopener">y-history.net/appendix/wh1003-076.html</a><br>
+              ・王政復古: <a href="https://www.y-history.net/appendix/wh1001-063.html" target="_blank" rel="noopener">wh1001-063.html</a> ／ チャールズ2世（1665ペスト・1666大火）: <a href="https://www.y-history.net/appendix/wh1001-064.html" target="_blank" rel="noopener">wh1001-064.html</a><br>
+              ・審査法（1673年）: <a href="https://www.y-history.net/appendix/wh1001-065.html" target="_blank" rel="noopener">wh1001-065.html</a> ／ 三角貿易: <a href="https://www.y-history.net/appendix/wh1002-081.html" target="_blank" rel="noopener">wh1002-081.html</a><br>
+              ・トーリ党・ホイッグ党: <a href="https://www.y-history.net/appendix/wh1001-068.html" target="_blank" rel="noopener">wh1001-068.html</a>, <a href="https://www.y-history.net/appendix/wh1001-069.html" target="_blank" rel="noopener">wh1001-069.html</a><br>
+              ・閉鎖令発令日（1675年12月29日）と1ペニー入場料は提供資料に基づく。
+            </p>
+          </div>
         </div>
       </div>
     </div>
@@ -695,5 +789,5 @@
   </div>
 
   <script type="module" src="./src/main.js"></script>
-</body>
+<script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}</script></body>
 </html>

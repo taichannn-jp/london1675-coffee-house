@@ -6,8 +6,9 @@ import { NotebookSystem, FACT_CATALOG } from './notebook.js';
 import { loadAndBuildWorld } from './worldBuilder.js';
 import { NPCSystem, applyCharacterPose } from './npcBubble.js';
 import { createThreeLOD } from './worldBuilder.js';
-import { AREAS, SLOTS, CHARACTERS, CHARACTER_PLACEMENT, ENDINGS, slotLabel } from './story.js';
+import { AREAS, SLOTS, CHARACTERS, CHARACTER_PLACEMENT, ENDINGS, EPILOGUE_SCENES, slotLabel } from './story.js';
 import { playGeneratedVideo } from './videoMovie.js';
+import { generateReply } from './aiClient.js';
 
 /**
  * 1675 London Phase 1 — Main Application
@@ -74,17 +75,118 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap; // r186+ standard
 
 const scene = new THREE.Scene();
-const SKY_COLOR = 0x5c6b7a;
+const SKY_COLOR = 0x62707e;
 scene.background = new THREE.Color(SKY_COLOR);
-scene.fog = new THREE.FogExp2(SKY_COLOR, 0.0155);
+scene.fog = new THREE.FogExp2(SKY_COLOR, 0.0085);
 
-const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.15, 160);
+const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.15, 320);
+
+// Atmospheric 1675 London sky dome (horizon mist + drifting overcast clouds + low December sun scatter)
+const skyUniforms = {
+  uTopColor: { value: new THREE.Color(0x415266) },
+  uHorizonColor: { value: new THREE.Color(0x9ea1a0) },
+  uSunDir: { value: new THREE.Vector3(0.55, 0.22, 0.80).normalize() },
+  uSunColor: { value: new THREE.Color(0xf8d7a6) },
+  uTime: { value: 0.0 },
+};
+const skyDome = new THREE.Mesh(
+  new THREE.SphereGeometry(285, 28, 18),
+  new THREE.ShaderMaterial({
+    uniforms: skyUniforms,
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    vertexShader: `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTopColor;
+      uniform vec3 uHorizonColor;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunColor;
+      uniform float uTime;
+      varying vec3 vWorldPos;
+      void main() {
+        vec3 dir = normalize(vWorldPos - cameraPosition);
+        float h = clamp(dir.y * 1.45 + 0.06, 0.0, 1.0);
+        vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.68));
+        // Subtle drifting winter cloud bands (cheap trig, zero texture fetch)
+        vec2 cuv = dir.xz / (max(0.18, dir.y + 0.14));
+        float cloud = sin(cuv.x * 1.4 + uTime * 0.04) * cos(cuv.y * 1.1 - uTime * 0.03)
+                    + 0.5 * sin(cuv.x * 3.1 - cuv.y * 2.2 + uTime * 0.07);
+        float cmask = smoothstep(0.15, 1.15, cloud) * smoothstep(0.05, 0.45, dir.y);
+        col = mix(col, mix(uHorizonColor, uSunColor, 0.32), cmask * 0.22);
+        // Low December sun glow & warm atmospheric haze near horizon
+        float sunAmt = max(dot(dir, normalize(uSunDir)), 0.0);
+        col += uSunColor * (pow(sunAmt, 16.0) * 0.38 + pow(sunAmt, 3.2) * 0.12);
+        float band = exp(-abs(dir.y) * 9.0);
+        col = mix(col, mix(uHorizonColor, uSunColor, 0.20), band * 0.32);
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  })
+);
+skyDome.renderOrder = -10;
+scene.add(skyDome);
+
+// Subtle coal-smoke & Thames river-mist particles (1 draw call)
+const mistSystem = (() => {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(225,228,232,0.42)');
+  grad.addColorStop(0.55, 'rgba(205,210,218,0.16)');
+  grad.addColorStop(1, 'rgba(195,200,208,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+
+  const count = 130;
+  const pos = new Float32Array(count * 3);
+  const seeds = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const isChimney = i < 40;
+    const isRiver = i >= 40 && i < 85;
+    if (isChimney) {
+      const bases = [[-3.8, 9.5, -9.8], [4.6, 9.5, -7.2], [-62, 11.2, -14], [-58, 10.5, -68], [22, 13.0, 74]];
+      const b = bases[i % bases.length];
+      pos[i * 3] = b[0] + (((i * 17) % 10) - 5) * 0.3;
+      pos[i * 3 + 1] = b[1] + (i % 7) * 0.9;
+      pos[i * 3 + 2] = b[2] + (((i * 23) % 10) - 5) * 0.3;
+    } else if (isRiver) {
+      pos[i * 3] = (((i * 37) % 100) - 50) * 1.1;
+      pos[i * 3 + 1] = 0.6 + (i % 5) * 0.5;
+      pos[i * 3 + 2] = 100 + ((i * 19) % 24);
+    } else {
+      pos[i * 3] = (((i * 53) % 140) - 70);
+      pos[i * 3 + 1] = 1.0 + (i % 6) * 0.6;
+      pos[i * 3 + 2] = (((i * 41) % 160) - 70);
+    }
+    seeds[i] = (i * 1.37) % (Math.PI * 2);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({
+    map: tex, size: 7.5, transparent: true, opacity: 0.24, depthWrite: false, color: 0xd6dce2,
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  scene.add(pts);
+  return { pts, pos, seeds, count, basePos: new Float32Array(pos) };
+})();
 
 // PMREM Environment for wet cobblestone & brass specular reflections
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envScene = new RoomEnvironment();
 const envRT = pmrem.fromScene(envScene, 0.04);
 scene.environment = envRT.texture;
+// RoomEnvironment is a bright studio; keep it low so overcast London keeps its colours.
+scene.environmentIntensity = 0.38;
 envScene.dispose();
 pmrem.dispose();
 
@@ -129,6 +231,18 @@ scene.add(porchLampR);
 const boardLamp = new THREE.PointLight(0xffaa4f, 2.8, 10, 1.6);
 boardLamp.position.set(6.9, 3.0, 7.4);
 scene.add(boardLamp);
+
+// Fixed district warm street lanterns / palace braziers (pooled at startup)
+for (const [lx, ly, lz, col, inten, dist] of [
+  [-62, 3.2, 2, 0xffaa52, 3.4, 15],
+  [-58, 3.0, -56, 0xff9a44, 3.8, 16],
+  [64, 3.4, -9.5, 0xff8a36, 4.4, 18],
+  [-4, 3.2, 82, 0xffb35c, 3.2, 16],
+]) {
+  const pl = new THREE.PointLight(col, inten, dist, 1.5);
+  pl.position.set(lx, ly, lz);
+  scene.add(pl);
+}
 
 // ---------------------------------------------------------------------------
 // Game State, Player Controller & Interactions
@@ -459,15 +573,18 @@ function advanceDialogue() {
 // shot: { cam:[x,y,z], look:[x,y,z], speaker, text, dur, title, subtitle, alert, onStart }
 // ---------------------------------------------------------------------------
 const cine = { active: false, shots: [], index: 0, t: 0, onDone: null, fromCam: null, fromLook: null, name: '' };
+// 離れた地点どうしを直線で飛ぶと建物を突き抜けるので、カットして短く寄る
+const CINE_CUT_DIST = 12;
+function cutTo(shot) {
+  cine.fromLook = new THREE.Vector3(...shot.look);
+  cine.fromCam = new THREE.Vector3(...shot.cam).lerp(cine.fromLook, -0.04);
+}
 function playCinematic(name, shots, onDone = null) {
   if (!shots?.length) { onDone?.(); return; }
   cine.active = true; cine.name = name; cine.shots = shots; cine.index = 0; cine.t = 0; cine.onDone = onDone;
   cine.fromCam = camera.position.clone();
   cine.fromLook = camState.targetPos.clone();
-  if (cine.fromCam.distanceTo(new THREE.Vector3(...shots[0].cam)) > 30) {
-    cine.fromCam = new THREE.Vector3(...shots[0].cam);
-    cine.fromLook = new THREE.Vector3(...shots[0].look);
-  }
+  if (cine.fromCam.distanceTo(new THREE.Vector3(...shots[0].cam)) > CINE_CUT_DIST) cutTo(shots[0]);
   document.body.classList.add('cinematic');
   if (ui.subtitleBox) ui.subtitleBox.classList.remove('visible');
   showCineShot();
@@ -480,6 +597,7 @@ function showCineShot() {
     const prev = cine.shots[cine.index - 1];
     cine.fromCam = new THREE.Vector3(...prev.cam);
     cine.fromLook = new THREE.Vector3(...prev.look);
+    if (cine.fromCam.distanceTo(new THREE.Vector3(...shot.cam)) > CINE_CUT_DIST) cutTo(shot);
   }
   shot.onStart?.();
   const titleEl = document.getElementById('cine-title');
@@ -518,12 +636,22 @@ function updateCinematic(dt) {
   const shot = cine.shots[cine.index];
   if (!shot) return;
   cine.t += dt;
-  const k = Math.min(1, cine.t / Math.max(0.6, shot.dur * 0.55));
-  const e = k * k * (3 - 2 * k);
-  const cam = cine.fromCam.clone().lerp(new THREE.Vector3(...shot.cam), e);
-  // slow push-in during the hold
-  const look = cine.fromLook.clone().lerp(new THREE.Vector3(...shot.look), e);
-  cam.lerp(look, Math.min(0.12, cine.t * 0.02));
+  const p = Math.min(1, cine.t / Math.max(0.6, shot.dur));
+  const ease = p * p * (3 - 2 * p);
+  let cam;
+  let look;
+  if (shot.camEnd) {
+    // Dedicated cinematic pan/dolly within the shot
+    cam = new THREE.Vector3(...shot.cam).lerp(new THREE.Vector3(...shot.camEnd), ease);
+    const lEnd = shot.lookEnd || shot.look;
+    look = new THREE.Vector3(...shot.look).lerp(new THREE.Vector3(...lEnd), ease);
+  } else {
+    const k = Math.min(1, cine.t / Math.max(0.6, shot.dur * 0.55));
+    const e = k * k * (3 - 2 * k);
+    cam = cine.fromCam.clone().lerp(new THREE.Vector3(...shot.cam), e);
+    look = cine.fromLook.clone().lerp(new THREE.Vector3(...shot.look), e);
+    cam.lerp(look, Math.min(0.12, cine.t * 0.02));
+  }
   camera.position.copy(cam);
   camera.lookAt(look);
   if (cine.t >= shot.dur) nextCineShot();
@@ -703,12 +831,124 @@ if (ui.subtitleBox) {
 }
 const restartBtn = document.getElementById('ending-restart-btn');
 if (restartBtn) restartBtn.addEventListener('click', () => window.location.reload());
+const trailerBtn = document.getElementById('trailer-replay-btn');
+if (trailerBtn) {
+  trailerBtn.addEventListener('click', () => {
+    if (cine.active || dialogueState.active) return;
+    playStandaloneTrailer(() => { updateObjective(); });
+  });
+}
+
+
+// ---------------------------------------------------------------------------
+// 実AI会話: 近くの住民にTキーで話しかける。判断・返答は実AI。
+// 失敗時はテンプレートで誤魔化さず、明示して再試行できる。
+// ---------------------------------------------------------------------------
+const aiChat = { open: false, target: null, history: [], busy: false, lastText: '' };
+const aiChatEl = {
+  panel: document.getElementById('ai-chat'),
+  name: document.getElementById('ai-chat-name'),
+  log: document.getElementById('ai-chat-log'),
+  input: document.getElementById('ai-chat-input'),
+  send: document.getElementById('ai-chat-send'),
+  close: document.getElementById('ai-chat-close'),
+};
+
+function nearestTalkTarget() {
+  if (!npcSystem) return null;
+  let best = null; let bestD = 4.5;
+  for (const c of npcSystem.citizens) {
+    if (!c.materialized) continue;
+    const d = Math.hypot(c.x - playerState.pos.x, c.z - playerState.pos.z);
+    if (d < bestD) { bestD = d; best = { name: c.occupation, occupation: c.occupation, goal: c.goal }; }
+  }
+  for (const h of npcSystem.heroNPCs) {
+    const d = Math.hypot(h.mesh.position.x - playerState.pos.x, h.mesh.position.z - playerState.pos.z);
+    if (d < bestD) { bestD = d; best = { name: h.role, occupation: h.role, goal: 'コーヒーハウスで過ごしている' }; }
+  }
+  return best;
+}
+
+function aiChatAdd(cls, text) {
+  const div = document.createElement('div');
+  div.className = `ai-msg ${cls}`;
+  div.textContent = text;
+  aiChatEl.log.appendChild(div);
+  aiChatEl.log.scrollTop = aiChatEl.log.scrollHeight;
+  return div;
+}
+
+function openAiChat(target) {
+  aiChat.open = true;
+  aiChat.target = target;
+  aiChat.history = [];
+  aiChatEl.name.textContent = target.name;
+  aiChatEl.log.innerHTML = '';
+  aiChatEl.panel.classList.add('open');
+  keys.clear();
+  aiChatEl.input.focus();
+}
+
+function closeAiChat() {
+  aiChat.open = false;
+  aiChatEl.panel.classList.remove('open');
+  aiChatEl.input.blur();
+}
+
+async function sendAiChat(text) {
+  if (!text || aiChat.busy) return;
+  aiChat.busy = true;
+  aiChat.lastText = text;
+  aiChatAdd('me', text);
+  const thinking = aiChatAdd('them', '…');
+  const t = aiChat.target;
+  const system = [
+    'あなたは1675年12月のロンドンに暮らす' + t.occupation + 'です。',
+    '今の用事: ' + t.goal + '。',
+    '時代背景: チャールズ2世の治世。コーヒーハウスが流行し、新聞や噂が集まる場所になっている。王がコーヒーハウスを閉鎖するという噂も流れている。大ペスト（1665年）と大火（1666年）の記憶がまだ新しい。',
+    '現代の知識・技術・言葉は知りません。知らないことは知らないと答えます。',
+    '相手は見知らぬ旅人です。日本語で、2〜4文の短い話し言葉で答えてください。説明口調や箇条書きは使わないでください。',
+  ].join('\n');
+  try {
+    const reply = await generateReply(system, aiChat.history, text);
+    thinking.textContent = reply;
+    aiChat.history.push({ role: 'user', text }, { role: 'model', text: reply });
+    if (aiChat.history.length > 20) aiChat.history = aiChat.history.slice(-20);
+  } catch (e) {
+    thinking.className = 'ai-msg err';
+    thinking.textContent = '接続できていません。少し待って、もう一度送ってください。';
+    const btn = document.createElement('button');
+    btn.textContent = '再試行';
+    btn.addEventListener('click', () => { thinking.remove(); sendAiChat(aiChat.lastText); });
+    thinking.appendChild(btn);
+  } finally {
+    aiChat.busy = false;
+    aiChatEl.log.scrollTop = aiChatEl.log.scrollHeight;
+  }
+}
+
+if (aiChatEl.send) {
+  const submit = () => {
+    const v = aiChatEl.input.value.trim();
+    if (!v) return;
+    aiChatEl.input.value = '';
+    sendAiChat(v);
+  };
+  aiChatEl.send.addEventListener('click', submit);
+  aiChatEl.input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') submit();
+    if (e.key === 'Escape') closeAiChat();
+  });
+  aiChatEl.close.addEventListener('click', closeAiChat);
+}
 
 // ---------------------------------------------------------------------------
 // Input Handlers (PC WASD + Mouse Drag/Wheel + Mobile Virtual Stick & Swipe)
 // ---------------------------------------------------------------------------
 
 window.addEventListener('keydown', (e) => {
+  if (aiChat.open) return; // 入力中は移動・アクションキーを無効化
   sound.unlock();
   const k = e.key.toLowerCase();
   keys.add(k);
@@ -732,6 +972,12 @@ window.addEventListener('keydown', (e) => {
   }
   if (k === 'e') {
     triggerContextAction();
+    return;
+  }
+  if (k === 't') {
+    const target = nearestTalkTarget();
+    if (target) openAiChat(target);
+    else showToast('近くに話せる人がいない');
     return;
   }
   if (k === ' ' && carriage.riding) {
@@ -908,20 +1154,63 @@ function teleport(x, z, yaw = 0) {
 function setLighting(kind) {
   // kind: modern | 0 morning | 1 afternoon | 2 night | epilogue
   const presets = {
-    modern: { bg: 0x8d979f, fog: 0.011, hemi: 1.05, dir: 1.15, dirColor: 0xe8edf2, exp: 1.02 },
-    0: { bg: 0x7d8b96, fog: 0.014, hemi: 0.95, dir: 1.25, dirColor: 0xf0dfc2, exp: 1.08 },
-    1: { bg: 0x5c6b7a, fog: 0.0155, hemi: 0.85, dir: 1.35, dirColor: 0xd9e4f0, exp: 1.08 },
-    2: { bg: 0x141c26, fog: 0.019, hemi: 0.38, dir: 0.35, dirColor: 0x8fa8c8, exp: 1.12 },
-    epilogue: { bg: 0x93a3ad, fog: 0.012, hemi: 1.0, dir: 1.3, dirColor: 0xf2e3c4, exp: 1.1 },
+    modern: {
+      bg: 0x8e98a1, top: 0x5c6f82, sun: 0xf4f6f8, fog: 0.0068,
+      hemi: 1.02, dir: 1.22, dirColor: 0xeaf0f5, exp: 1.02, mistOp: 0.06,
+      lampOp: 0.12, sunPos: [20, 24, 18],
+    },
+    0: {
+      // Crisp misty December morning with warm low sun across Thames
+      bg: 0x9fa3a2, top: 0x4b6279, sun: 0xffd29a, fog: 0.0072,
+      hemi: 0.86, dir: 1.52, dirColor: 0xf8d9ae, exp: 1.06, mistOp: 0.28,
+      lampOp: 0.58, sunPos: [28, 17, 22],
+    },
+    1: {
+      // Late overcast London afternoon with warm window/lamp accents
+      bg: 0x868f97, top: 0x405266, sun: 0xf4cf9e, fog: 0.0078,
+      hemi: 0.78, dir: 1.44, dirColor: 0xf2d9b8, exp: 1.06, mistOp: 0.24,
+      lampOp: 0.64, sunPos: [24, 21, 14],
+    },
+    2: {
+      // Coal-smoky Restoration night lit by warm oil lanterns & torches
+      bg: 0x161f2c, top: 0x090e17, sun: 0x6f84a6, fog: 0.0112,
+      hemi: 0.42, dir: 0.46, dirColor: 0x9ab2d4, exp: 1.18, mistOp: 0.18,
+      lampOp: 0.92, sunPos: [-18, 22, 16],
+    },
+    epilogue: {
+      bg: 0xaab2b5, top: 0x55718c, sun: 0xffe0b2, fog: 0.0068,
+      hemi: 0.96, dir: 1.46, dirColor: 0xf9e2be, exp: 1.08, mistOp: 0.20,
+      lampOp: 0.48, sunPos: [26, 19, 20],
+    },
   };
   const p = presets[kind] ?? presets[1];
   scene.background.setHex(p.bg);
   scene.fog.color.setHex(p.bg);
   scene.fog.density = p.fog;
+  skyUniforms.uHorizonColor.value.setHex(p.bg);
+  skyUniforms.uTopColor.value.setHex(p.top);
+  skyUniforms.uSunColor.value.setHex(p.sun);
+  if (p.sunPos) skyUniforms.uSunDir.value.set(...p.sunPos).normalize();
+  mistSystem.pts.material.opacity = p.mistOp;
+  if (worldData?.districts?.lampGlowMat) worldData.districts.lampGlowMat.opacity = p.lampOp;
   hemiLight.intensity = p.hemi;
   dirLight.intensity = p.dir;
   dirLight.color.setHex(p.dirColor);
   renderer.toneMappingExposure = p.exp;
+}
+
+const nameLabels = [];
+const labelPos = new THREE.Vector3();
+// 近いほど名札を縮め、左上の目的パネルに重なる間は隠す
+function fitLabel(sp, w, h) {
+  sp.getWorldPosition(labelPos);
+  const k = THREE.MathUtils.clamp(camera.position.distanceTo(labelPos) / 14, 0.4, 1);
+  sp.scale.set(w * k, h * k, 1);
+  const cue = document.getElementById('opening-cue')?.getBoundingClientRect();
+  labelPos.project(camera);
+  const x = (labelPos.x + 1) / 2 * window.innerWidth, y = (1 - labelPos.y) / 2 * window.innerHeight;
+  const pad = 24 * k;
+  sp.visible = !(cue && cue.height && labelPos.z < 1 && x > cue.left - pad && x < cue.right + pad && y < cue.bottom + pad);
 }
 
 function nameSprite(name) {
@@ -938,6 +1227,7 @@ function nameSprite(name) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
   sp.scale.set(2.3, 0.58, 1);
   sp.position.y = 2.45;
+  nameLabels.push(sp);
   return sp;
 }
 
@@ -953,7 +1243,8 @@ function buildCharacters() {
   scene.add(dockersGroup);
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    worldData.districts.character(dockersGroup, 'character_citizen',
+    const dockAsset = i % 3 === 0 ? 'character_citizen' : 'character_citizen_dock';
+    worldData.districts.character(dockersGroup, dockAsset,
       2.5 + Math.cos(a) * 3.4, 82 + Math.sin(a) * 2.6, a + Math.PI / 2,
       [0x4a3525, 0x3b452d, 0x5c4632, 0x2f2a33][i % 4]);
   }
@@ -973,8 +1264,8 @@ function buildCharacters() {
   scene.add(spiceSack);
   palaceGuardsGroup = new THREE.Group();
   scene.add(palaceGuardsGroup);
-  worldData.districts.character(palaceGuardsGroup, 'character_citizen', 58, -9.8, Math.PI, 0x6e1d18);
-  worldData.districts.character(palaceGuardsGroup, 'character_citizen', 70, -9.8, Math.PI, 0x6e1d18);
+  worldData.districts.character(palaceGuardsGroup, 'character_security', 58, -9.8, Math.PI, 0x6e1d18);
+  worldData.districts.character(palaceGuardsGroup, 'character_security', 70, -9.8, Math.PI, 0x6e1d18);
 }
 
 function placeCharacters() {
@@ -1001,6 +1292,35 @@ function placeCharacters() {
   if (spiceSack) spiceSack.visible = story.phase === 'wharf_prologue';
 }
 
+// District streaming: each area's buildings and props are only drawn when
+// the player (or the cinematic camera) is within reach of it. Checked on a
+// timer, with hysteresis so nothing flickers at the boundary. Main
+// characters, the carriage and objective markers live outside these groups
+// and are never culled.
+let streamNextAt = 0;
+const streamState = {};
+function updateDistrictStreaming() {
+  const nowMs = performance.now();
+  if (nowMs < streamNextAt || !worldData?.districts?.areaGroups) return;
+  streamNextAt = nowMs + 500;
+  const groups = { ...worldData.districts.areaGroups };
+  const focus = [playerState.pos, camera.position];
+  for (const [id, grp] of Object.entries(groups)) {
+    const c = AREAS[id].center;
+    const d = Math.min(...focus.map((f) => Math.hypot(f.x - c.x, f.z - c.z)));
+    const was = streamState[id] !== false;
+    const show = was ? d < 112 : d < 98;
+    streamState[id] = show;
+    if (grp.visible !== show) grp.visible = show;
+  }
+  // Coffeehouse plaza unique props (the hub): culled only from far away
+  // (modern street / deep tavern), never while its own scenes can play.
+  const cc = AREAS.coffee.center;
+  const cd = Math.min(...focus.map((f) => Math.hypot(f.x - cc.x, f.z - cc.z)));
+  const coffeeShow = cd < 110;
+  for (const lod of worldData.uniqueLODs) if (lod.visible !== coffeeShow) lod.visible = coffeeShow;
+}
+
 function updateObjective() {
   if (story.phase === 'modern') {
     setObjective('現代の街 — 変質した朝', 'カフェもニュースも消えた。タイムパトロール本部の通信に応答しよう。');
@@ -1014,7 +1334,7 @@ function updateObjective() {
     setObjective(`${slotLabel(slot)} — ${slot.title}`, slot.objective);
   } else if (story.phase === 'epilogue_london') {
     setObjective('数年後のロンドン',
-      `自分の選択の結果を、広場の3か所で目撃しよう（${story.witness.size}/3）。`);
+      `自分の選択が街に何をもたらしたか、5つの地区すべてで目撃しよう（${story.witness.size}/5）。辻馬車も使える。`);
   } else if (story.phase === 'epilogue_modern') {
     setObjective('現代へ帰還',
       `現代の街がどう変わったか、3か所で確かめよう（${story.witness.size}/3）。`);
@@ -1067,6 +1387,29 @@ function playInterlude(slot) {
     { cam: w.cam, look: w.look, dur: 4.2, speaker: '', text: w.text },
   ], () => updateObjective());
 }
+// Premise movies: one scene that shows the mechanism the next slot depends on,
+// so terms like 偽相場 / 嘆願書 are seen before they are argued about.
+const CONTEXT_MOVIES = {
+  1: { src: './assets/video/london-context-coffeehouse.mp4', lines: [
+    { at: 0.5, speaker: '局員', text: '「1675年のロンドン。コーヒーハウスは、男なら1ペニーで身分を問わず入れる店だ」' },
+    { at: 5.0, speaker: '局員', text: '「長い共有テーブルを囲み、新聞を回し読みし、政治や商売を議論する」' },
+    { at: 9.8, speaker: '局員', text: '「留め置き郵便や、ピンが落ちるまで競り合う『ろうそく競売』もここで行われた」' },
+    { at: 14.4, speaker: '局員', text: '「情報は全部ここに集まる。だから王は、ここを閉めようとしている」' },
+  ] },
+  4: { src: './assets/video/london-context-rumor.mp4', lines: [
+    { at: 0.5, speaker: '', text: '「東インド船が沈んだらしい！」' },
+    { at: 4.5, speaker: '局員', text: '「嘘の噂だ。だが皆が信じて茶葉や香辛料を売り急ぎ、値段が崩れた」' },
+    { at: 9.5, speaker: '局員', text: '「崩れた値段で買い叩いた者が、大きな利益を得た」' },
+    { at: 14.2, speaker: '局員', text: '「誰が買ったかは、波止場の帳簿に残っている」' },
+  ] },
+  6: { src: './assets/video/london-context-petition.mp4', lines: [
+    { at: 0.5, speaker: '局員', text: '「嘆願書は、市民が王に『店を閉めてくれ』と頼む署名の束だ」' },
+    { at: 5.0, speaker: '局員', text: '「そもそも当時のコーヒーハウスは男しか入れず、妻たちは中で何が起きているか確かめられない」' },
+    { at: 10.2, speaker: '局員', text: '「生活に困る妻に、男が金を渡して署名を買っていた。市民の声に見せかけた工作だ」' },
+    { at: 14.6, speaker: '局員', text: '「酒場へ行き、妻に直接確かめろ」' },
+  ] },
+};
+
 function advanceSlot(interventions = {}, missedText = null) {
   if (missedText) story.missed.push(missedText);
   statsEngine.step(interventions);
@@ -1077,9 +1420,13 @@ function advanceSlot(interventions = {}, missedText = null) {
     showToast(`${slotLabel(slot)} — ${slot.title}`);
   }
   placeCharacters();
+  if (slot && npcSystem) npcSystem.setPhase(slot.phase);
   checkCrisis();
   updateObjective();
-  if (slot && story.slot <= 13 && !story.suppressInterlude) playInterlude(slot);
+  const ctxMovie = CONTEXT_MOVIES[story.slot];
+  if (slot && ctxMovie && !story.suppressInterlude) {
+    playGeneratedVideo([ctxMovie], () => updateObjective(), { autoStart: true });
+  } else if (slot && story.slot <= 13 && !story.suppressInterlude) playInterlude(slot);
   story.suppressInterlude = false;
 }
 
@@ -1095,50 +1442,139 @@ function endSlotDialogue(lines, interventions, missedText = null) {
   startDialogue(lines, () => advanceSlot(interventions, missedText));
 }
 
-// ---- prologue (spec v2 scenes 1-5) ----
+// ---- 3D City Trailer (can be replayed anytime via UI or ?trailer=1) ----
+function getCityTrailerShots() {
+  return [
+    {
+      cam: [-34, 15.5, 134], camEnd: [-18, 12.5, 118],
+      look: [-4, 6.0, 56], lookEnd: [-2, 4.5, 38],
+      dur: 5.2,
+      title: '1675年12月 ロンドン', subtitle: '世界史因果体験 — コーヒーハウス閉鎖令',
+      speaker: '', text: '1666年のロンドン大火から9年。煉瓦と木骨が立ち並ぶ復興の都へ、世界の交易船が戻っていた。',
+      onStart: () => setLighting(0),
+    },
+    {
+      cam: [21, 5.2, 102], camEnd: [10, 4.2, 92],
+      look: [-6, 2.2, 92], lookEnd: [-8, 1.8, 86],
+      dur: 4.6,
+      speaker: '', text: 'テムズ川の波止場では茶葉や香辛料・砂糖・タバコが荷揚げされ、船の知らせが値動きを左右する。',
+    },
+    {
+      cam: [-59.5, 3.8, 18.5], camEnd: [-61.5, 3.2, 9.5],
+      look: [-62.0, 2.8, -11.0], lookEnd: [-62.0, 2.4, -12.0],
+      dur: 4.6,
+      speaker: '', text: '印刷所の路地では、王政と議会の対立、そして街の噂が一枚刷りの号外となって駆け巡る。',
+      onStart: () => setLighting(1),
+    },
+    {
+      cam: [55, 4.4, 2.5], camEnd: [64, 3.8, -1.5],
+      look: [64.5, 4.2, -19], lookEnd: [64.5, 3.8, -20],
+      dur: 4.5,
+      speaker: '', text: 'ホワイトホール宮殿では、王チャールズ2世が内戦の記憶と財政の現実の板挟みに揺れていた。',
+    },
+    {
+      cam: [7.5, 3.4, 15.5], camEnd: [1.8, 2.4, 8.2],
+      look: [-0.5, 2.4, -3.5], lookEnd: [-0.2, 2.0, -4.5],
+      dur: 4.8,
+      speaker: '', text: 'そして「ペニー・ユニヴァーシティ」と呼ばれたコーヒーハウス。男たちは1ペニーで身分を問わず入り、新聞を読み、議論を交わす街の心臓。',
+    },
+    {
+      cam: [2.4, 1.9, -2.5], camEnd: [0.4, 1.55, -3.7],
+      look: [-2.2, 1.25, -5.8], lookEnd: [-2.4, 1.2, -5.8],
+      dur: 4.6,
+      speaker: '', text: '一杯の珈琲と、ひとつの噂が、国の歴史を動かす——。',
+    },
+  ];
+}
+
+function playStandaloneTrailer(onDone) {
+  const prevPhase = story.phase;
+  const prevArea = story.currentArea;
+  const prevPos = playerState.pos.clone();
+  const prevYaw = camState.yaw;
+  playCinematic('city_trailer', getCityTrailerShots(), () => {
+    if (prevPhase === 'modern') setLighting('modern');
+    else if (prevPhase === 'slots') setLighting(SLOTS[story.slot]?.phase ?? 1);
+    else if (prevPhase === 'wharf_prologue') setLighting(0);
+    story.currentArea = prevArea;
+    playerState.pos.copy(prevPos);
+    camState.yaw = prevYaw;
+    onDone?.();
+  });
+}
+
+// ---- prologue (3D city trailer + modern rewrite cutscene + transfer) ----
 function startPrologue() {
   story.phase = 'modern';
   setLighting('modern');
   teleport(-5.5, -164, -Math.PI / 2);
   updateObjective();
-  // Generated-video prologue (2026-12-12 remake, per storyboard C-01..C-12):
-  // clip 1 = scene 1, the ordinary modern morning (glass cafe, steam, laughter);
-  // clip 2 = scene 2, the silence after the cutoff (grey 『地域公式広報窓口』).
-  // One scene per clip; the contrast is carried by the cut between them.
-  // Subtitles are fragments of the scene itself (a voice, a breath, an alert),
-  // never narration explaining the picture. Silence carries scene 2.
-  playGeneratedVideo([
-    { src: './assets/video/london-prologue-1.mp4', lines: [
-      { at: 0.4, speaker: '店員', text: '「お待たせしました、ホットコーヒーです。いってらっしゃいませ！」' },
-      { at: 7.6, speaker: '', text: '……ふぅ。' },
-    ] },
-    { src: './assets/video/london-prologue-2.mp4', lines: [
-      { at: 6.8, speaker: '会社員', text: '「何だその黒い飲み物は。カフェ？ 聞いたことがない。ここは昔から広報窓口だ」' },
-    ] },
-    { src: './assets/video/london-prologue-3.mp4', lines: [
-      { at: 7.8, speaker: '', text: '『歴史改変波検知』' },
-    ] },
-    // Commander briefing happens inside the video (her spoken lines).
-    { src: './assets/video/london-prologue-4.mp4', lines: [
-      { at: 1.0, speaker: '指令官', text: '「応答しろ。こちらタイムパトロール本部。歴史改変波を検知した」' },
-      { at: 5.4, speaker: '指令官', text: '「現代の街から、カフェと自由な報道の系統が丸ごと消えかかっている」' },
-    ] },
-    { src: './assets/video/london-prologue-5.mp4', lines: [
-      { at: 0.8, speaker: '指令官', text: '「発生源は1675年12月、ロンドン。王がコーヒーハウスを閉鎖しようとした事件だ」' },
-      { at: 4.4, speaker: '指令官', text: '「本来は撤回されるはずだった。干渉者の工作で、5日後に全面閉鎖へ傾いている」' },
-      { at: 7.8, speaker: '指令官', text: '「波止場へ跳べ。工作を暴き、王の決断に間に合わせろ」' },
-    ] },
-  ], () => {
+  const trailerShots = getCityTrailerShots();
+  const modernShots = [
+    {
+      cam: [-2.5, 2.2, -160], look: [-10.5, 2.0, -168], dur: 4.2,
+      title: 'そして現代——', subtitle: '失われた日常',
+      speaker: '店員', text: '「お待たせしました、ホットコーヒーです！」……いつもの朝の交差点。カフェの明かりと新聞売りの声。',
+      onStart: () => {
+        setLighting('modern');
+        sound.setSilence(false);
+        if (worldData?.districts.modernAlive) worldData.districts.modernAlive.visible = true;
+        if (worldData?.districts.modernChanged) worldData.districts.modernChanged.visible = false;
+      },
+    },
+    {
+      cam: [-4.5, 2.0, -162], look: [-11.0, 2.4, -168], dur: 4.2,
+      speaker: '会社員', text: '……一瞬の暗転のあと、音が消えた。「カフェ？ 聞いたことがない。ここは昔から『地域公式広報窓口』だ」',
+      onStart: () => {
+        sound.setSilence(true);
+        if (worldData?.districts.modernAlive) worldData.districts.modernAlive.visible = false;
+        if (worldData?.districts.modernChanged) worldData.districts.modernChanged.visible = true;
+        const fl = document.getElementById('flash-overlay');
+        if (fl) { fl.style.opacity = '0.9'; setTimeout(() => { fl.style.opacity = '0'; }, 180); }
+      },
+    },
+    {
+      cam: [6.0, 2.4, -161], look: [10.0, 2.2, -167], dur: 4.8,
+      title: '歴史改変波検知', subtitle: 'タイムパトロール緊急通信', alert: true,
+      speaker: '局員', text: '「俺はタイムパトロールの局員だ。1675年12月のロンドンに干渉者が潜り、コーヒーハウス閉鎖令の歴史を歪めた！」',
+      onStart: () => { sound.playAlarm(); recordFactWithToast('fact_modern_missing'); },
+    },
+    {
+      cam: [2.5, 2.1, -158], look: [0, 1.4, -172], dur: 4.4,
+      speaker: '局員', text: '「あと5日で改変が定着すれば元の世界は戻らない。元の世界を覚えている君だけが頼りだ。1675年へ跳んでくれ！」',
+    },
+  ];
+  playCinematic('prologue_trailer', [...trailerShots, ...modernShots], () => {
     sound.setSilence(true);
     if (worldData?.districts.modernAlive) worldData.districts.modernAlive.visible = false;
     if (worldData?.districts.modernChanged) worldData.districts.modernChanged.visible = true;
     recordFactWithToast('fact_modern_missing');
-    // Briefing was in the video; only the transfer approval stays interactive.
     startDialogue([
-      L('端末', '『1675年ロンドンへ転送承認』', { choices: [
-        { label: '転送を承認する', lines: [L('', '承認した。灰色の街が、白い川霧と光の粒子へ溶けていく——。')] },
+      L('局員', '「向こうで怪しまれない服装は転送時に合わせる。この革手帳に、見た事実を全部書き留めろ」'),
+      L('局員', '「1675年のロンドン——王政復古（1660年）とロンドン大火（1666年）を経て、コーヒーハウスに新聞・郵便・保険・政論が集まる時代だ。準備ができたら、これに触れろ」'),
+      L('', '消えかけた紙カップを握りしめ、元の世界を取り戻すため、デバイスに手を伸ばした。', { choices: [
+        { label: '転送デバイスに触れる', lines: [L('', '重い起動音。落下でも浮遊でもない、骨の奥まで響く再構築の感覚——。')] },
+        { label: '実写・映像版導入（長尺ムービー）も再生して転送する', lines: [L('', '映像記録と記憶が重なり、1675年への転送が始まる——。')], effect: () => { story._playVideoIntro = true; } },
       ] }),
-    ], () => fadeTo(startWharfPrologue));
+    ], () => {
+      if (story._playVideoIntro) {
+        story._playVideoIntro = false;
+        playGeneratedVideo([
+          { src: './assets/video/london-scene-modern.mp4', lines: [
+            { at: 0.6, speaker: '店員', text: '「お待たせしました、ホットコーヒーです。いってらっしゃいませ！」' },
+            { at: 11.5, speaker: '会社員', text: '「何だその黒い飲み物は。カフェ？ 聞いたことがない。ここは昔から広報窓口だ」' },
+          ] },
+          { src: './assets/video/london-scene-1675.mp4', flickerBefore: 'strong', lines: [
+            { at: 0.6, speaker: '', text: '一六七五年十二月、倫敦。目を開けたとき、私の足は石畳の上にあった。' },
+            { at: 5.0, speaker: '', text: '王政復古から十五年。大火を経て煉瓦と石で建て直されつつある街。1652年に誕生したコーヒーハウスが街中に溢れている。' },
+            { at: 11.0, speaker: '', text: '一杯一ペニーの「ペニー・ユニヴァーシティ」。新聞、留め置き郵便、ろうそく競売、政治議論がここに集まる。' },
+            { at: 18.0, speaker: '', text: 'だが1675年12月、チャールズ2世は全面閉鎖令を出そうとしていた——。' },
+          ] },
+        ], () => fadeTo(startWharfPrologue), { autoStart: true });
+      } else {
+        fadeTo(startWharfPrologue);
+      }
+    });
   });
 }
 
@@ -1217,8 +1653,8 @@ function playKingContract() {
     { cam: [4, 1.9, 79], look: [2.5, 1.6, 82], dur: 5.0, speaker: 'チャールズ2世',
       text: '5日後の昼、ホワイトホール宮殿へ来い。この街で何が起きているのか、お前の目で見た事実を私に突きつけろ。それで閉めるか残すか、私が決める。',
       onStart: () => { recordFactWithToast('fact_king_mission'); } },
-    { cam: [0, 4.5, 62], look: [0, 2, 86], dur: 4.5, title: '1675年ロンドン', subtitle: 'コーヒーハウス閉鎖令',
-      speaker: '', text: '王が去った波止場で、遠くから教会の鐘が響く。白紙の革手帳に、今朝の事実を書き留めた。',
+    { cam: [0, 4.5, 62], look: [0, 2, 86], dur: 4.5, title: '1675年ロンドン', subtitle: '1日目 朝 完了／閉鎖令まで残り5日',
+      speaker: '', text: '王が去った波止場で、遠くから教会の鐘が響く。白紙の革手帳に「1日目朝：波止場の騒ぎ／店で叫んだ見慣れない男」と書き留めた。',
       onStart: () => sound.playBell() },
   ], () => {
     unlockNotebook();
@@ -1232,9 +1668,9 @@ function playKingContract() {
     updateObjective();
     playCinematic('prologue_coffee', [
       { cam: [3.5, 2.2, 4], look: [0, 2.4, -4], dur: 4.0, speaker: '',
-        text: '1日目昼。煙草の煙とコーヒーの湯気が溢れる木造の扉。「1ペニーで入場可」の看板。' },
+        text: '1日目昼、正午の鐘。新聞売りの子が駆け抜ける。「号外だ！ 船が沈んだ噂の真相は？」煙草の煙とコーヒーの湯気が溢れる木造の扉。「1ペニーで入場可」の看板。' },
       { cam: [1.8, 1.9, -3.2], look: [-1.2, 1.3, -5.5], dur: 4.5, speaker: '',
-        text: '扉を開けると、長い木製テーブルに商人や船長がぎっしり。派手な外套の商人がこちらを見て、急に声を潜め、卓上の紙を慌てて懐へ隠した。' },
+        text: '扉を開けると、長い木製テーブルに商人や船長がぎっしり。派手な外套の商人がこちらを見て、卓上の紙を慌てて懐へ隠した。「……おい、黙れ。さっき波止場にいた余所者だ」' },
       { cam: [0.8, 1.8, -3.6], look: [-0.7, 0.9, -5.0], dur: 3.6, speaker: '',
         text: '商人のすぐ隣に、空いた木製ベンチがある。' },
     ], () => updateObjective());
@@ -1247,17 +1683,17 @@ function slotEvent(id) {
   switch (id) {
     case 'security_talk':
       endSlotDialogue([
-        L('治安責任者', '特別調査員か。ならば聞け。コーヒーハウスは内戦の火種だ。父王の時代、集会から反乱が育った。'),
-        L('治安責任者', '根拠なき噂、王政批判、陰謀論。あの店を即刻閉じなければ、ロンドンは再び血を見る。'),
+        L('治安責任者', '特別調査員か。ならば聞け。コーヒーハウスは内戦の火種だ。1649年の父王処刑から1660年の王政復古（ブレダの宣言）を経て、国はまだ危うい均衡の上にある。'),
+        L('治安責任者', '近年も第3次英蘭戦争や1673年の審査法を巡って議会と王室は睨み合い、カトリック陰謀論や根拠なき噂が飛び交う。あの店を閉じねば、再び血を見る。'),
         L('', '治安責任者の主張は筋が通っている。だが、彼の目には別の野心も宿っているように見えた。', { fact: 'fact_security_claim' }),
         L('', 'その頃、酒場では家庭が壊れたという女性が訴えていたらしい。今夜はもう回れない。'),
       ], { IA: 3 }, '1日目夜：酒場で妻の訴えを直接聞く機会を見逃した');
       break;
     case 'wife_talk':
       endSlotDialogue([
-        L('恨む市民の妻', 'あんたが調査員かい。聞いておくれ、夫がコーヒーハウスに入り浸って、家には一銭も入れないんだ。'),
-        L('恨む市民の妻', 'あんな店、潰してしまえばいい。あたしたちみたいな家庭が、どれだけ壊れたことか。'),
-        L('', '訴えは切実だ。だが夫が店で何をしているのか、まだ確かめていない。', { fact: 'fact_wife_claim' }),
+        L('恨む市民の妻', 'あんたが調査員かい。聞いておくれ、そもそもコーヒーハウスってのは男しか入れない店なんだよ。'),
+        L('恨む市民の妻', '夫が毎晩入り浸って、家には一銭も入れないんだ。あんな店、潰してしまえばいい。'),
+        L('', '当時のコーヒーハウスは成人男子だけの社交場で、女性は中を確かめることすらできなかった。訴えは切実だ。', { fact: 'fact_wife_claim' }),
         L('', 'その頃、宮殿では治安責任者が閉鎖論を訴えていたらしい。今夜はもう回れない。'),
       ], { ID: 3 }, '1日目夜：宮殿で治安責任者の閉鎖論を直接聞く機会を見逃した');
       break;
@@ -1293,6 +1729,13 @@ function slotEvent(id) {
           : '夫は店で仕事を探していたようだ。訴えと食い違うんじゃないか。'),
         L('恨む市民の妻', '……っ。あたしだって、最初は店のせいだなんて思ってなかった。'),
         L('恨む市民の妻', '生活費を援助するから、閉鎖を求める嘆願書に署名してくれって、持ちかけられたんだよ。金に困って、断れなかった。'),
+        ...(ready ? [
+          L('あなた', '持ちかけたのは宮殿の側の人間だ。あんたの訴えは、閉鎖論を後押しする材料に使われていた。'),
+          L('恨む市民の妻', '……そうかい。あたしの怒りまで、誰かの道具だったのかい。'),
+          L('恨む市民の妻', 'でもね、生活が苦しいのは嘘じゃない。店があってもなくても、あたしたちは苦しいんだ。そこだけは、王様に伝えておくれ。'),
+        ] : [
+          L('恨む市民の妻', '……これ以上は言えない。手帳の線が結ばれたら、また話そう。'),
+        ]),
         L('', '訴えの裏には、生活費と引き換えの嘆願書という取引があった。', { fact: 'fact_wife_bargain' }),
       ], { ID: -10 });
       break;
@@ -1306,6 +1749,13 @@ function slotEvent(id) {
           : '偽相場で得をしたのがあんたの仲間だという話を聞いた。'),
         L('商人', '……認めよう。仲間の計略を知りながら、黙っていた。店の信用が傷つけば、閉鎖論に口実を与えるからだ。'),
         L('商人', 'だが本音も聞いてくれ。この店が消えれば、船便も保険も止まり、オランダに海の主導権を奪われる。それだけは本当なんだ。'),
+        ...(ready ? [
+          L('あなた', '仲間をかばった代償に、小商人は破産し、荷役夫は暴徒にされかけた。店の信用を守るためと言いながら、店の信用を一番傷つけたのはあんたたちだ。'),
+          L('商人', '……反論できん。噂で人を潰す商売は、やがて自分たちの首を絞める。分かっていたのに止めなかった。'),
+          L('商人', '進言の場では、仲間の不正も含めて証言しよう。店を残すなら、汚い手口ごと明るみに出すしかない。'),
+        ] : [
+          L('商人', '証拠の線が結ばれていない話に、これ以上は付き合えん。手帳を整えてから来い。'),
+        ]),
         L('商人', 'それと……昨晩、店の奥で偽相場を叫んでいた見慣れない男。あれは仲間じゃない。誰だか分からんが、怒りを暴動へ向ける手際だけは妙に鮮やかだった。'),
         L('', '不正の隠蔽と、貿易競争への本物の恐怖。商人の表と裏が両方見えた。', { fact: 'fact_merchant_confession' }),
       ], { IV: 2, IR: -3 });
@@ -1317,6 +1767,13 @@ function slotEvent(id) {
         L('', '「議会派有力者 一覧 — 閉鎖令布告と同時に拘束」。治安責任者は、政敵の逮捕リストを用意していた。', { fact: 'fact_arrest_list' }),
         L('', 'その下には「議会派がコーヒーハウスで反乱を企んでいる」という密告書。差出人は不明で、文面だけがやけに整っている。', { fact: 'fact_false_letter' }),
         L('治安責任者', '……何を見ている。内戦を防ぐための備えだ。お前には関係ない。'),
+        ...((connected('link_security_ambition') || connected('link_letter_arrest') || connected('link_petition_plot')) ? [
+          L('あなた', '逮捕リストに、生活費と引き換えの嘆願書。内戦防止の名を借りて、政敵の排除と閉鎖の世論作りを進めていたな。'),
+          L('治安責任者', '……認めよう。だが聞け。父王の時代、集会は本当に反乱を育てた。私の恐怖は演技ではない。'),
+          L('治安責任者', '手段は汚れた。だが店を野放しにすれば、噂が街を焼く。それも事実だ。進言では、その両方を王に伝えろ。'),
+        ] : [
+          L('治安責任者', '証拠の線が結ばれていないうちは、推測で物を言うな。'),
+        ]),
         L('', '「内戦防止」の主張の裏に、権力拡大の狙いが見えた。'),
       ], { IA: 4 });
       break;
@@ -1330,6 +1787,13 @@ function slotEvent(id) {
         L('新聞発行者', '……ちっ。認めるよ。根拠のないスキャンダルも、カトリック陰謀論も、売れるから書いた。資金ももらった。'),
         L('新聞発行者', 'だがな、俺の新聞がなきゃ、宮殿の横暴を誰が暴く。嘘も真実も、同じ印刷機から出てくるんだ。'),
         L('新聞発行者', '資金を渡したフードの男は、原稿まで用意してやがった。あいつが波止場の噂も、宮殿への密告も仕掛けたんだろう。'),
+        ...(ready ? [
+          L('あなた', '資金の出所は、波止場の噂と宮殿への密告まで仕掛けた相手だ。あんたの印刷機は、言論の自由の旗を掲げながら、誰かの工作の道具になっていた。'),
+          L('新聞発行者', '……くそ。道具か。だがな、宮殿の横暴を暴いた記事も本物だ。嘘と真実が同じ機械から出る。それが印刷所って場所だ。'),
+          L('新聞発行者', '資金の受け渡しの覚書は渡す。進言の場で使え。……次の号外は、せめて自分の金で刷るよ。'),
+        ] : [
+          L('新聞発行者', '線の結ばれていない追及に答える義理はない。手帳を整えてから来な。'),
+        ]),
         L('新聞発行者', 'だが覚えておけ。干渉者がいなくても、民衆は事実ではなく怒りをぶつける敵を求めている。それがこの街だ。'),
         L('', '煽動の裏側と、それでも残る言論の役割。扇動ルートが確定した。', { fact: 'fact_publisher_confront' }),
         L('', '偽相場、資金、偽密告書——3つの工作は、一人の干渉者によるものだ。', { fact: 'fact_interferer_route' }),
@@ -1343,6 +1807,13 @@ function slotEvent(id) {
         L('チャールズ2世', 'だが商人の税がなければ財政は回らん。店を閉じれば経済が止まり、開けば噂が暴れる。どちらも地獄だ。'),
         L('', '王の恐怖と、財政の現実。その板挟みが、閉鎖令を巡る判断の核心だった。', { fact: 'fact_king_fear' }),
         L('チャールズ2世', '裏で糸を引く者がいることも聞いた。だがその者を止めても、私の恐怖も、商人の欲も、民衆の生活苦も消えはしない。'),
+        ...(connected('link_king_balance') ? [
+          L('あなた', '陛下の恐怖も、商人の税への依存も、手帳の中で線が結ばれました。どちらか一方を切り捨てる進言はしません。'),
+          L('チャールズ2世', '……そうか。集会への恐怖と財政の現実、その両方を見た上での進言なら、聞く価値がある。'),
+          L('チャールズ2世', '父を殺した街を、私は今も恐れている。だがその街の税で、私は王でいられる。皮肉なものだ。'),
+        ] : [
+          L('チャールズ2世', '手帳の線がまだ細いな。恐怖と財政、その両方を結んでから進言に来い。'),
+        ]),
         L('チャールズ2世', '明日の進言、楽しみにしている。証拠の線を、できるだけ多く結んでこい。'),
       ], { IA: -2 });
       break;
@@ -1416,6 +1887,7 @@ function startEpilogue() {
   for (const mesh of Object.values(charMeshes)) mesh.visible = false;
   if (npcSystem) for (const h of npcSystem.heroNPCs) h.mesh.visible = h.id === 'patron' && story.ending !== 'closure';
   setLighting('epilogue');
+  if (npcSystem) npcSystem.setPhase(1);
   fadeTo(() => {
     teleport(0, 14, 0);
     showAreaLabel(e.londonTitle);
@@ -1510,19 +1982,21 @@ function getStoryInteractables() {
   }
 
   if (story.phase === 'epilogue_london') {
-    const spots = story.ending === 'closure'
-      ? [['door', 0, 1.5, '板の打ち付けられた扉を見る'], ['plaza', 5, 9, '静かな広場を見る'], ['board', 5.0, 8.6, '掲示板を見る']]
-      : story.ending === 'conditional'
-        ? [['door', 2.5, 1.5, '営業許可の札と衛兵を見る'], ['plaza', -3, 6, '議論する人々を見る'], ['board', 5.0, 8.6, '掲示板を見る']]
-        : [['door', 0, 2.5, 'ビラの貼られた店先を見る'], ['plaza', 2, 8, '沸き立つ群衆を見る'], ['fire', 8.6, 4.2, '焼けた荷車を見る']];
-    for (const [id, x, z, label] of spots) {
-      if (!story.witness.has(id)) add(`wit_${id}`, x, z, `[E] ${label}`, () => {
-        story.witness.add(id);
-        const e = ENDINGS[story.ending];
-        startDialogue([L('', e.londonLines[Math.min(story.witness.size - 1, 2)])], updateObjective);
-      });
+    for (const sceneDef of EPILOGUE_SCENES[story.ending]) {
+      if (story.witness.has(sceneDef.area)) continue;
+      add(`wit_${sceneDef.area}`, sceneDef.x, sceneDef.z,
+        `[E] ${AREAS[sceneDef.area].name} — ${sceneDef.label}`, () => {
+          story.witness.add(sceneDef.area);
+          startDialogue([
+            L('', sceneDef.text),
+            L(sceneDef.voice[0], sceneDef.voice[1]),
+            ...(story.witness.size >= 5
+              ? [L('', '5つの地区すべてを見た。あの日の判断が、この街の形になった。')]
+              : [L('', `残り${5 - story.witness.size}地区。自分の選択の結果を、最後まで見届けよう。`)]),
+          ], updateObjective);
+        }, 3.2);
     }
-    if (story.witness.size >= 3) {
+    if (story.witness.size >= 5) {
       add('to_modern', 0, 18, '[E] 現代へ帰る', () => startModernEpilogue(), 3.0);
     }
     return list;
@@ -1640,18 +2114,18 @@ function makeMarkerLabel(text) {
   tex.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
   sp.scale.set(4.6, 0.69, 1);
-  sp.position.y = 3.6;
+  sp.position.y = 4.1;
   sp.renderOrder = 20;
   return sp;
 }
 for (let i = 0; i < 3; i++) {
   const grp = new THREE.Group();
   const pillar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.55, 0.85, 8, 18, 1, true),
+    new THREE.CylinderGeometry(0.4, 0.55, 6, 18, 1, true), // starts above heads
     new THREE.MeshBasicMaterial({ color: 0xffc95e, transparent: true, opacity: 0.16,
       blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
   );
-  pillar.position.y = 4;
+  pillar.position.y = 5.6;
   grp.add(pillar);
   const diamond = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.34),
@@ -1675,14 +2149,18 @@ function currentObjectiveTargets() {
     .map((it) => ({ pos: it.pos, label: it.label.replace(/^\[E\]\s*/, '') }));
 }
 
+// 人が相手の目的だけ目印を本人の頭上へ移す(机や場所の目的は指定位置のまま)
+const PERSON_LABEL = { king: /王と|王に|進言/, merchant: /商人/, publisher: /発行者/, security: /治安責任者(?!の)/, wife: /妻/, husband: /夫(?!.*妻)/ };
 let markerTimer = 0;
 function updateObjectiveGuidance(dt, now) {
   for (const m of objectiveMarkers) {
     if (m.grp.visible) {
       m.diamond.rotation.y += dt * 2.4;
       m.diamond.position.y = 2.75 + Math.sin(now * 0.003) * 0.16;
+      if (m.label) fitLabel(m.label, 4.6, 0.69);
     }
   }
+  for (const sp of nameLabels) fitLabel(sp, 2.3, 0.58);
   markerTimer -= dt;
   if (markerTimer > 0) return;
   markerTimer = 0.4;
@@ -1691,7 +2169,11 @@ function updateObjectiveGuidance(dt, now) {
     const t = targets[i];
     if (!t) { m.grp.visible = false; return; }
     m.grp.visible = true;
-    m.grp.position.set(t.pos.x, 0, t.pos.z);
+    // 相手がいれば本人の頭上に置く(段の上の王は足元が高い)
+    const who = Object.entries(charMeshes).find(([id, c]) => c.visible && PERSON_LABEL[id]?.test(t.label)
+      && Math.hypot(c.position.x - t.pos.x, c.position.z - t.pos.z) < 4)?.[1];
+    if (who) m.grp.position.copy(who.position);
+    else m.grp.position.set(t.pos.x, 0, t.pos.z);
     if (m.labelText !== t.label) {
       if (m.label) { m.grp.remove(m.label); m.label.material.map.dispose(); m.label.material.dispose(); }
       m.label = makeMarkerLabel(t.label);
@@ -1793,14 +2275,16 @@ function updateCamera(dt) {
   camState.targetPos.lerp(focus, Math.min(1, dt * 10));
 
   let desiredDist = camState.distance;
+  let pitch = camState.pitch;
   if (playerState.indoors) {
-    desiredDist = Math.min(desiredDist, 3.6);
+    desiredDist = Math.min(desiredDist, 3.4);
+    pitch = Math.min(pitch, 0.44);
   }
 
   const sinY = Math.sin(camState.yaw);
   const cosY = Math.cos(camState.yaw);
-  const cosP = Math.cos(camState.pitch);
-  const sinP = Math.sin(camState.pitch);
+  const cosP = Math.cos(pitch);
+  const sinP = Math.sin(pitch);
 
   const offset = new THREE.Vector3(
     sinY * cosP * desiredDist,
@@ -1862,11 +2346,22 @@ async function init() {
     setLighting(SLOTS[story.slot].phase);
     const area = SLOTS[story.slot].area || 'coffee';
     teleport(AREAS[area].center.x, AREAS[area].center.z + 8, 0);
+    npcSystem.setPhase(SLOTS[story.slot].phase);
     placeCharacters();
     updateObjective();
   }
 
-  if (!qaJump) startPrologue();
+  if (params.has('trailer')) {
+    story.phase = 'slots';
+    story.slot = 1;
+    unlockNotebook();
+    placeCharacters();
+    playStandaloneTrailer(() => {
+      teleport(0, 12, 0);
+      setLighting(1);
+      updateObjective();
+    });
+  } else if (!qaJump) startPrologue();
   // Initial camera placement & shader pre-warm (Playbook ch. 9/10)
   updateCamera(1.0);
   for (const lod of worldData.uniqueLODs) lod.update(camera);
@@ -1878,6 +2373,7 @@ async function init() {
   if (ui.loading) ui.loading.classList.add('hidden');
   window.__LONDON1675__ = {
     isReady: true,
+    sound,
     statsEngine,
     notebook,
     playerState,
@@ -1892,6 +2388,7 @@ async function init() {
         examined: story.examined.size, evidence: story.evidence.size,
         missed: [...story.missed], ending: story.ending,
         witness: story.witness.size, patrol: story.patrolVisited.size,
+        streaming: { ...streamState }, npcPhase: npcSystem.phase ?? null,
         dialogueActive: dialogueState.active, cinematic: cine.active, cinematicName: cine.name,
         carriage: { stand: carriage.stand, riding: carriage.riding, x: +carriage.pos.x.toFixed(1), z: +carriage.pos.z.toFixed(1) },
         choices: dialogueState.script?.[dialogueState.index]?.choices?.length || 0,
@@ -1984,8 +2481,29 @@ async function init() {
     }
     playerLOD.update(camera);
 
-    // Subtle warm fireplace flicker
+    // Subtle warm fireplace flicker, sky cloud drift, river ripple & skiff, atmospheric mist
     hearthLight.intensity = 5.5 + Math.sin(now * 0.008) * 0.65 + Math.cos(now * 0.017) * 0.35;
+    skyDome.position.copy(camera.position);
+    skyUniforms.uTime.value = now * 0.001;
+    if (worldData?.districts?.waterTex) {
+      worldData.districts.waterTex.offset.x = (now * 0.00008) % 1;
+      worldData.districts.waterTex.offset.y = Math.sin(now * 0.00035) * 0.05;
+    }
+    if (worldData?.districts?.skiff) {
+      const sk = worldData.districts.skiff;
+      sk.position.x = Math.sin(now * 0.00009) * 34;
+      sk.position.y = -0.18 + Math.sin(now * 0.0015) * 0.05;
+      sk.rotation.y = Math.cos(now * 0.00009) >= 0 ? 0 : Math.PI;
+    }
+    if (lodFrame % 2 === 0) {
+      const tSec = now * 0.0006;
+      for (let i = 0; i < mistSystem.count; i++) {
+        const s = mistSystem.seeds[i];
+        mistSystem.pos[i * 3] = mistSystem.basePos[i * 3] + Math.sin(tSec + s) * 1.6;
+        mistSystem.pos[i * 3 + 1] = mistSystem.basePos[i * 3 + 1] + (i < 40 ? ((tSec * 1.8 + s) % 4.0) : Math.cos(tSec * 0.8 + s) * 0.25);
+      }
+      mistSystem.pts.geometry.attributes.position.needsUpdate = true;
+    }
 
     // Eavesdrop dialogue progression & ambient whispers
     if (dialogueState.active && dialogueState.auto) {
@@ -2015,7 +2533,8 @@ async function init() {
     const act = !notebook.isOpen ? getCurrentContextAction() : null;
     if (ui.promptPill) {
       if (act) {
-        ui.promptPill.textContent = act.label;
+        // タッチ端末ではPCのキー表示を出さない（ピル自体がボタン）
+        ui.promptPill.textContent = matchMedia('(pointer: coarse)').matches ? act.label.replace(/^\[E\]\s*/, '') : act.label;
         ui.promptPill.classList.add('visible');
       } else {
         ui.promptPill.classList.remove('visible');
@@ -2040,6 +2559,7 @@ async function init() {
     }
 
     updateCarriage(dt);
+    updateDistrictStreaming();
     updateObjectiveGuidance(dt, now);
     npcSystem.update(dt, playerState.pos, camera);
 

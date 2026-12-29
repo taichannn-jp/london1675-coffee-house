@@ -20,7 +20,7 @@ async function run() {
   });
   const consoleErrors = [], pageErrors = [], failedRequests = [];
   const page = await browser.newPage();
-  await page.setViewport({ width: 1280, height: 720, deviceScaleFactor: 1 });
+  await page.setViewport({ width: 960, height: 540, deviceScaleFactor: 1 });
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
   page.on('pageerror', (e) => pageErrors.push(String(e)));
   page.on('requestfailed', (r) => failedRequests.push(`${r.url()} (${r.failure()?.errorText})`));
@@ -30,8 +30,11 @@ async function run() {
   const shot = (name) => page.screenshot({ path: path.join(OUT_DIR, name) });
 
   async function advanceAll(choiceIndex = 0) {
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 80; i++) {
+      const videoOn = await page.evaluate(() => document.getElementById('gen-video-overlay')?.classList.contains('on'));
+      if (videoOn) { await page.keyboard.press('Escape'); await sleep(350); continue; }
       const m = await metrics();
+      if (m.story.cinematic) { await page.click('#cine-skip'); await sleep(350); continue; }
       if (!m.story.dialogueActive) return;
       if (m.story.choices > 0) {
         await page.click(`.choice-btn[data-choice-index="${choiceIndex}"]`);
@@ -43,6 +46,7 @@ async function run() {
     throw new Error('dialogue did not finish');
   }
   async function interactAt(x, z, choiceIndex = 0) {
+    await advanceAll(choiceIndex);
     await page.evaluate(([px, pz]) => window.__LONDON1675__.setPlayerPos(px, pz), [x, z]);
     await sleep(350);
     await page.keyboard.press('e');
@@ -50,12 +54,14 @@ async function run() {
     await advanceAll(choiceIndex);
     await sleep(250);
   }
-  async function connectFacts(a, b) {
+  async function connectFacts(a, b, rel) {
     await page.keyboard.press('n');
     await sleep(400);
     await page.click(`.fact-card[data-fact-id="${a}"]`);
     await sleep(200);
     await page.click(`.fact-card[data-fact-id="${b}"]`);
+    await sleep(350);
+    await page.click(`.relation-picker button[data-rel="${rel}"]`); // 因果は a→b の向き
     await sleep(350);
     await page.keyboard.press('n');
     await sleep(300);
@@ -73,37 +79,37 @@ async function run() {
     assert.equal(uiCheck.qaVisible, false);
     assert.deepEqual(uiCheck.forbidden, []);
 
-    // --- Prologue: modern street with the missing cafe/news ---
+    // --- Prologue v2: modern daily life -> change -> HQ comms -> transfer ---
     let m = await metrics();
     assert.equal(m.story.phase, 'modern');
-    await shot('01_modern_prologue.png');
-    // real WASD movement
-    await page.keyboard.down('w'); await sleep(2500); await page.keyboard.up('w');
-    const walked = await metrics();
-    assert.ok(Math.abs(walked.player.z - -158) > 0.05, 'WASD must move player in modern street');
-
-    await interactAt(-10.4, -168); // shuttered cafe
-    await interactAt(8.8, -166);   // news kiosk
-    await interactAt(0, -161);     // silent plaza
-    m = await metrics();
-    assert.equal(m.story.examined, 3);
-    await interactAt(0, -182.4);   // plaque -> time leap
-    await page.waitForFunction(() => window.__LONDON1675__.getMetrics().story.phase === 'wharf_prologue', { timeout: 15000 });
-    await advanceAll();
-    await page.evaluate(() => { window.__LONDON1675__.setPlayerPos(2.5, 73); window.__LONDON1675__.setCamYaw(Math.PI); });
-    await sleep(700);
+    assert.equal(m.story.cinematic, true, 'prologue cinematic must start');
+    await sleep(600);
+    await shot('01_modern_daily.png');
+    for (let i = 0; i < 7; i++) { await page.keyboard.press(' '); await sleep(300); }
+    await shot('01b_hq_comms.png');
+    await page.click('#cine-skip'); await sleep(500);
+    await advanceAll(0); // approve transfer choice
+    await page.waitForFunction(() => window.__LONDON1675__.getMetrics().story.phase === 'wharf_prologue', { timeout: 90000 });
+    await sleep(600);
     await shot('02_wharf_prologue.png');
+    await advanceAll(); // skip wharf cinematic
+    // real WASD movement at the wharf
+    const beforeWalk = await metrics();
+    await page.mouse.click(640, 300); await page.keyboard.down('w'); await sleep(9000); await page.keyboard.up('w');
+    const walked = await metrics();
+    assert.ok(Math.hypot(walked.player.x - beforeWalk.player.x, walked.player.z - beforeWalk.player.z) > 0.05, `WASD must move player ${JSON.stringify({beforeWalk: beforeWalk.player, walked: walked.player})}`);
 
-    // --- Day 1 morning: evidence, then confront the crowd (choice) ---
-    await interactAt(5.2, 93.6);   // cargo
-    await interactAt(-0.5, 92.6);  // manifest
+    // --- Day 1 morning: spice sack + ship, then confront the crowd ---
+    await interactAt(0.8, 74.6);   // spice sack & tag at feet
+    await interactAt(0, 85);       // ship behind the crowd
     m = await metrics();
     assert.equal(m.story.evidence, 2);
-    await interactAt(2.5, 78.6, 0); // confront with evidence -> king mission
+    await interactAt(2.5, 78.6, 0); // confront -> king contract cinematic -> coffee scene
+    await advanceAll(); // skip any remaining cinematic
     m = await metrics();
     assert.equal(m.story.phase, 'slots');
     assert.equal(m.story.slot, 1, 'prologue must advance to day1 afternoon');
-    assert.ok(m.notebook.factCount >= 3);
+    assert.ok(m.notebook.factCount >= 4);
 
     // --- Day 1 afternoon: notice board + eavesdrop in coffeehouse ---
     await page.evaluate(() => window.__LONDON1675__.setPlayerPos(0, 12));
@@ -115,7 +121,7 @@ async function run() {
     m = await metrics();
     assert.equal(m.story.slot, 2);
     assert.ok(m.notebook.glowPairCount >= 1);
-    await connectFacts('fact_merchant_fear', 'fact_publisher_rumor');
+    await connectFacts('fact_merchant_fear', 'fact_publisher_rumor', 'proof');
     await page.keyboard.press('n'); await sleep(400);
     await shot('04_notebook.png');
     await page.keyboard.press('n'); await sleep(300);
@@ -147,8 +153,8 @@ async function run() {
     await interactAt(2.2, -7.2);
     await interactAt(1.8, -2.9);
     m = await metrics(); assert.equal(m.story.slot, 6);
-    await connectFacts('fact_husband_job', 'fact_wife_claim');
-    await connectFacts('fact_ledger', 'fact_counter_bankrupt');
+    await connectFacts('fact_husband_job', 'fact_wife_claim', 'contradiction');
+    await connectFacts('fact_ledger', 'fact_counter_bankrupt', 'proof');
 
     // --- Day 3: wife confront, merchant confront, arrest list ---
     await interactAt(-56, -50.6);
@@ -160,14 +166,14 @@ async function run() {
     await shot('08_palace.png');
     await interactAt(68.5, -11.2);
     m = await metrics(); assert.equal(m.story.slot, 9);
-    await connectFacts('fact_publisher_funding', 'fact_broadsheet');
+    await connectFacts('fact_publisher_funding', 'fact_broadsheet', 'cause');
 
-    // --- Day 4: publisher confront, king mid-report, mediate ---
+    // --- Day 4: publisher confront, king mid-report, hideout raid ---
     await interactAt(-62, 3.4);
     m = await metrics(); assert.equal(m.story.slot, 10);
     await interactAt(64, -8.6);
     m = await metrics(); assert.equal(m.story.slot, 11);
-    await interactAt(6, 10.5);
+    await interactAt(-70, 21.4); // hideout raid (interferer)
     m = await metrics(); assert.equal(m.story.slot, 12);
     assert.equal(m.story.missed.length, 2);
 
@@ -178,16 +184,15 @@ async function run() {
     const beforeFinal = m.notebook;
     assert.ok(beforeFinal.connectionCount >= 4, `expected >=4 connections, got ${beforeFinal.connectionCount}`);
     await interactAt(64, -8.6, 1); // choose conditional survival
-    await page.waitForFunction(() => window.__LONDON1675__.getMetrics().story.phase === 'epilogue_london', { timeout: 15000 });
+    console.log('after-final', JSON.stringify(await page.evaluate(() => { const m = window.__LONDON1675__.getMetrics(); return { story: m.story, player: m.player, sub: document.getElementById('subtitle-box')?.innerText, prompt: document.getElementById('context-prompt')?.textContent }; })));
+    await page.waitForFunction(() => window.__LONDON1675__.getMetrics().story.phase === 'epilogue_london', { timeout: 90000 });
     await sleep(2200); await advanceAll();
     await page.evaluate(() => window.__LONDON1675__.setPlayerPos(0, 12));
     await sleep(700);
     await shot('09_epilogue_conditional.png');
-    await interactAt(2.5, 1.5);
-    await interactAt(-3, 6);
-    await interactAt(5.0, 8.6);
+    for (const [x, z] of [[0, 3], [-62, 8], [0, 86], [64, -2], [-58, -54]]) await interactAt(x, z); // all 5 districts
     await interactAt(0, 18); // return to modern
-    await page.waitForFunction(() => window.__LONDON1675__.getMetrics().story.phase === 'epilogue_modern', { timeout: 15000 });
+    await page.waitForFunction(() => window.__LONDON1675__.getMetrics().story.phase === 'epilogue_modern', { timeout: 90000 });
     await sleep(2200); await advanceAll();
     await page.evaluate(() => window.__LONDON1675__.setPlayerPos(0, -160));
     await sleep(600);
@@ -210,7 +215,7 @@ async function run() {
     for (const [ending, shotName] of [['closure', '12_epilogue_closure.png'], ['free', '13_epilogue_free.png']]) {
       await page.goto(`${BASE_URL}/index.html?qaEnding=${ending}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
       await page.waitForFunction(() => window.__LONDON1675__?.isReady === true, { timeout: 120000 });
-      await page.waitForFunction(() => window.__LONDON1675__.getMetrics().story.phase === 'epilogue_london', { timeout: 15000 });
+      await page.waitForFunction(() => window.__LONDON1675__.getMetrics().story.phase === 'epilogue_london', { timeout: 90000 });
       await sleep(2200); await advanceAll();
       await page.evaluate(() => window.__LONDON1675__.setPlayerPos(0, 12));
       await sleep(700);

@@ -66,3 +66,12 @@ for (const e of Object.values(ENDINGS)) {
 }
 assert.equal(CHARACTER_PLACEMENT.length, 15);
 console.log(JSON.stringify({ storyOk: true, slots: SLOTS.length, endings: Object.keys(ENDINGS) }));
+
+// Spec v2: interferer facts/links exist, notebook catalog integrity
+import { FACT_CATALOG, CAUSAL_LINKS } from '../src/notebook.js';
+for (const id of ['fact_strange_man','fact_false_letter','fact_interferer_route','fact_hideout'])
+  assert.ok(FACT_CATALOG[id], `missing ${id}`);
+for (const l of CAUSAL_LINKS) for (const f of l.pair) assert.ok(FACT_CATALOG[f], `link ${l.id} references missing ${f}`);
+assert.equal(Object.keys(FACT_CATALOG).length, 24);
+assert.equal(CAUSAL_LINKS.length, 15);
+console.log(JSON.stringify({ specV2Ok: true, facts: 24, links: 15 }));
