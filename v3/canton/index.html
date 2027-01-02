@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>時をわたる 広州1839（試作）</title>
+<link rel="icon" href="data:,">
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/jsm/"}}</script>
+<link rel="stylesheet" href="../eras/eras.css">
+<link rel="stylesheet" href="./canton.css">
+</head>
+<body class="play">
+<canvas id="view"></canvas>
+<div id="title" class="on">
+  <p>1839年　清の港町</p>
+  <h1>時をわたる 広州</h1>
+  <p>友達の写真から、香港の夜景が消えた。<br>1839年でのあなたの行動が、今の香港を決める。</p>
+  <p class="how" id="t-how"></p>
+  <div id="load-bar"><i></i></div>
+  <button id="btn-start" style="display:none">始める</button>
+  <button id="btn-continue" style="display:none">続きから</button>
+  <div class="sub-buttons"><button id="btn-pv" style="display:none">背景の映像を見る</button><button id="btn-book" style="display:none">人物図鑑・関係図</button><button id="btn-sound" style="display:none">音の設定</button></div>
+  <p class="how">試作版。台詞は創作。史実、仮定、創作の区別は手帳と結果に出る。</p>
+</div>
+<div id="hud">
+  <div id="top-left">
+    <div class="card" id="card-obj"><div id="clock"></div><div id="obj-title"></div><div id="obj-text"></div><div id="obj-dist"></div></div>
+    <div class="card" id="meter"><span></span><b><i></i></b></div>
+  </div>
+  <div id="top-right">
+    <button id="btn-map">地図</button>
+    <button id="btn-note">手帳 <span id="note-count">0</span></button>
+    <button id="btn-next">時間を進める</button>
+    <button id="btn-force">力を使う</button>
+    <button id="btn-crouch" hidden>しゃがむ</button>
+  </div>
+  <button id="prompt"></button>
+  <div id="stick"><i></i></div>
+</div>
+<div id="photo"><canvas width="1280" height="720"></canvas><p></p></div>
+<div id="talk"><div id="talk-ctx"></div><div id="talk-who"></div><div id="talk-text"></div><div id="talk-choices"></div><div id="talk-next">タップ / Eキーで次へ</div></div>
+<div id="note"><div class="paper"><h2>手帳</h2><nav><button data-tab="photo">写真</button><button data-tab="notes">聞いたこと</button><button data-tab="people">人物図鑑</button><button data-tab="relations">関係図</button><button data-tab="back">背景</button><button data-tab="sound">音</button></nav><div id="note-body"></div><button id="note-close">閉じる</button></div></div>
+<div id="map"><div class="paper"><h2>町の地図</h2><p id="map-lead">行き先を選ぶと、そこまで歩きます。</p><div id="map-list"></div><button id="map-close">閉じる</button></div></div>
+<div id="end"><div class="paper"><h2 id="end-title"></h2><div id="end-body"></div><div id="end-src"></div><div class="row"><button id="end-again">最初からもう一度</button></div></div></div>
+<canvas id="fx"></canvas>
+<div id="cine"></div>
+<div id="cine-tap"></div>
+<div id="board"><h3></h3><ul></ul><div class="figbox"></div></div>
+<div id="story"><div class="st-media"><video muted loop playsinline></video><div class="st-card"></div></div><div class="st-fig"></div><p class="st-cap"></p><em>タップ / Eキーで次へ</em></div>
+<div id="caption"><p></p></div>
+<div id="cause"><h3></h3><div class="cols"></div><small></small><em>タップ / Eキーで次へ</em></div>
+<div id="namecard"><h3></h3><div class="role"></div><div class="line"></div><div class="tag"></div></div>
+<div id="chapter"><h2></h2><p></p></div>
+<div id="year"><b></b><i></i><span></span></div>
+<div id="chaptag"></div>
+<div id="world"><small></small><h3></h3><span class="tag"></span><div></div><em>タップ / Eキーで次へ</em></div>
+<button id="nextch">次の章へ</button>
+<button id="skip">とばす</button>
+<div id="toast"></div>
+<div id="fade"></div>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

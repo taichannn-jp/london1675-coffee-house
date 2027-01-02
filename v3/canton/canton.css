@@ -1,0 +1,337 @@
+/* eras.css に足す分 */
+#talk-text{white-space:pre-line}
+#talk-choices button.off{opacity:.5}
+#talk-choices button.danger{border-color:#c4533c}
+#btn-continue{font-size:15px}
+#map{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(10,8,7,.72);padding:12px}
+#map.on{display:flex}
+#map-lead{font-size:12px;margin-bottom:8px}
+#map-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+#map-list button{margin:0;text-align:left;background:#4a331d;color:#f6e9cc;font-size:14px}
+#map-list small{display:block;font-size:11px;color:#e0cfa8;line-height:1.5}
+#map-list button.here{outline:2px solid #2a1e12}
+#map-list b.ev{display:block;font-size:11px;color:#ffd36a}
+body:has(#map.on) #hud{visibility:hidden}
+body:has(#map.on) #toast{display:none}
+#photo{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:18;display:none;background:#f6f1e6;padding:8px 8px 4px;border-radius:4px;box-shadow:0 12px 40px #000a}
+#photo.on{display:block}
+#photo canvas{display:block;height:min(44vh,390px);width:auto;max-width:88vw;object-fit:cover}
+@media (orientation:portrait){#photo canvas{width:88vw;height:66vw}}
+#photo p{color:#3a2c1c;font-size:11px;text-align:center}
+#end-body{font-size:13px;line-height:1.7}
+#end-body h3{font-size:15px;margin:12px 0 4px;border-bottom:1px solid #9a7c52}
+#end-body .ev{padding:5px 0;border-bottom:1px dashed #b49a70}
+#end-body .tag{display:inline-block;font-size:10.5px;border:1px solid #6a4a28;border-radius:3px;padding:0 5px;margin-left:5px;vertical-align:1px}
+#end-body .dim{color:#7a6444}
+#note canvas.future,#end canvas.future{display:block;width:100%;height:auto;aspect-ratio:16/9;border:6px solid #f6f1e6;border-radius:3px;box-shadow:0 4px 14px #0006;box-sizing:border-box}
+.memo.gauge{display:flex;justify-content:space-between;gap:12px}
+#end-body .why b{display:block}
+#end-src a{display:block;font-size:12px;color:#5a2b14;margin-top:4px}
+@media (max-height:500px){
+  #top-left{width:min(280px,calc(100vw - 300px))}
+  #photo canvas{height:34vh}
+  /* 終わりの画面と手帳で、写真と下の説明が一緒に目に入る大きさにする */
+  #end canvas.future,#note canvas.future{width:auto;height:46vh;max-width:100%;margin:0 auto}
+}
+
+/* ---- 演出 ---- */
+#title .sub-buttons{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#title .sub-buttons button{font-size:13px}
+#fx{position:fixed;inset:0;width:100%;height:100%;z-index:12;pointer-events:none;display:none}
+#fx.on{display:block}
+#cine::before,#cine::after{content:'';position:fixed;left:0;right:0;height:0;background:#000;z-index:14;transition:height .4s;pointer-events:none}
+#cine::before{top:0}#cine::after{bottom:0}
+body.cinema #cine::before,body.cinema #cine::after{height:7vh}
+body.cinema #hud{visibility:hidden}
+body.cinema #toast{display:none}
+#cine-tap{position:fixed;inset:0;z-index:15;display:none;cursor:pointer}
+body.cinema #cine-tap{display:block}
+body.cinema #photo{top:52px}
+#photo.changing canvas{filter:saturate(1.5) contrast(1.2)}
+#talk-text{font-size:18px;min-height:1.75em}
+#talk.narration #talk-who{display:none}
+#talk.narration #talk-text{text-align:center;letter-spacing:.06em}
+#talk-next{animation:blink 1.1s steps(2,start) infinite}
+@keyframes blink{to{opacity:.25}}
+
+#caption{position:fixed;left:50%;bottom:calc(9vh + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(820px,94vw);z-index:22;display:none;text-align:center;pointer-events:none}
+#caption.on{display:block}
+#caption p{display:inline-block;text-wrap:balance;font-size:clamp(17px,2.5vw,25px);line-height:1.7;letter-spacing:.05em;color:#fff;background:rgba(6,8,14,.72);border-radius:8px;padding:7px 18px;text-shadow:0 2px 8px #000;font-family:"Hiragino Mincho ProN",serif}
+#caption.big p{font-size:clamp(22px,4vw,38px)}
+
+#chaptag{position:fixed;left:12px;top:calc(9px + env(safe-area-inset-top));z-index:55;display:none;font-size:13px;color:#ffe3a6;background:rgba(10,8,6,.7);border:1px solid #8a6c3c;border-radius:16px;padding:4px 12px;max-width:calc(100vw - 200px)}
+#chaptag.on{display:block}
+#skip,#nextch{position:fixed;top:calc(8px + env(safe-area-inset-top));right:10px;z-index:55;display:none;font-size:12px;padding:5px 12px;background:rgba(10,8,6,.7)}
+#nextch{right:82px}
+#skip.on,#nextch.on{display:block}
+
+#board{position:fixed;right:14px;top:50px;width:min(330px,40vw);max-height:calc(100% - 150px);overflow:hidden;z-index:19;display:none;background:rgba(246,238,220,.95);color:#2a1e12;border:3px solid #6a4a28;border-radius:10px;padding:9px 13px;pointer-events:none}
+#board.on{display:block;animation:slidein .4s both}
+#board h3{font-size:15px;border-bottom:1px solid #9a7c52;padding-bottom:3px;font-family:"Hiragino Mincho ProN",serif}
+#board ul{list-style:none}
+#board li{display:flex;gap:8px;align-items:baseline;font-size:13px;line-height:1.5;padding:2px 0;border-bottom:1px dashed #c4ad83;animation:slidein .35s both}
+#board li i{font-style:normal;font-size:11px;color:#7a5b32;flex:0 0 6.5em}
+#board .figbox svg{width:100%;height:auto;max-height:calc(100vh - 200px);display:block;margin-top:4px}
+@keyframes slidein{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+
+svg.fig .ttl,svg.web .ttl{font-size:15px;font-weight:700;text-anchor:middle;fill:#2a1e12;font-family:"Hiragino Mincho ProN",serif}
+svg.fig .sub{font-size:10.5px;text-anchor:middle;fill:#6a5436}
+svg.fig .lbl{font-size:14px;font-weight:700;text-anchor:middle;paint-order:stroke;stroke:#fdf8ea;stroke-width:4px}
+
+#namecard{position:fixed;left:14px;top:calc(48px + env(safe-area-inset-top));z-index:21;display:none;min-width:200px;max-width:min(360px,72vw);background:linear-gradient(100deg,rgba(14,10,7,.94) 72%,rgba(14,10,7,.55));color:#f6e9cc;border-left:5px solid #dfb056;padding:8px 18px 9px 14px;pointer-events:none}
+#namecard.on{display:block;animation:cardin .45s cubic-bezier(.2,.9,.2,1) both}
+#namecard h3{font-size:clamp(22px,4vw,34px);letter-spacing:.1em;line-height:1.3;font-family:"Hiragino Mincho ProN",serif;color:#ffe3a6}
+#namecard .role{font-size:12px;color:#d9c59a}
+#namecard .line{font-size:13px;line-height:1.55;margin-top:3px}
+#namecard .tag{display:inline-block;font-size:10.5px;border:1px solid #8a6c3c;border-radius:3px;padding:0 6px;margin-top:4px}
+#namecard .tag:empty{display:none}
+@keyframes cardin{from{opacity:0;transform:translateX(-60px)}to{opacity:1;transform:none}}
+
+#chapter{position:fixed;inset:0;z-index:45;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;background:rgba(5,4,3,.66);text-align:center;cursor:pointer}
+#chapter.on{display:flex;animation:fadein .35s both}
+#chapter h2{font-size:clamp(24px,5.4vw,48px);letter-spacing:.12em;line-height:1.5;color:#ffe9bd;font-family:"Hiragino Mincho ProN",serif;text-shadow:0 3px 20px #000;max-width:20em;text-wrap:balance;word-break:auto-phrase}
+#chapter p{word-break:auto-phrase;font-size:clamp(13px,2.2vw,19px);color:#e8dcc0;max-width:32em;line-height:1.7;text-wrap:balance}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+
+#year{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:51;display:none;text-align:center;color:#fff;pointer-events:none;text-shadow:0 0 24px #7fb0ff,0 2px 8px #000;white-space:nowrap}
+#year.on{display:block}
+#year b{font-size:clamp(58px,15vw,128px);font-weight:200;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+#year i{font-style:normal;font-size:22px;margin-left:4px}
+#year span{display:block;font-size:14px;letter-spacing:.3em}
+
+/* ---- 手帳 ---- */
+#note{z-index:62}
+#note .paper{width:min(640px,100%);height:100%}
+#note nav{display:flex;gap:4px;position:sticky;top:-16px;background:#e6d6b4;padding:6px 0;z-index:2}
+#note nav button{flex:1;margin:0;font-size:13px;padding:7px 2px;background:#c9b488;color:#2a1e12}
+#note nav button.on{background:#4a331d;color:#f6e9cc}
+#note-close{position:sticky;bottom:-12px;width:100%}
+.memo{border-bottom:1px dashed #9a7c52;padding:7px 0;font-size:13px;line-height:1.6}
+.memo b,.memo span{display:block;white-space:pre-line}
+#note svg.fig{display:block;max-width:440px;margin:0 auto}
+.lead{font-size:12.5px;line-height:1.7;margin:8px 0}
+h3.side{font-size:15px;margin:14px 0 6px;border-left:6px solid #6a4a28;padding-left:8px;font-family:"Hiragino Mincho ProN",serif}
+h3.side small{font-size:11px;color:#6a5436;margin-left:10px;font-weight:400}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}
+#note .pcard{display:flex;flex-wrap:wrap;gap:9px;align-items:flex-start;margin:0;text-align:left;background:#fffaf0;color:#2a1e12;border:1px solid #b49a70;border-radius:8px;padding:7px;letter-spacing:0}
+.pcard>div:not(.more){flex:1;min-width:0}
+.pcard b{display:block;font-size:15px;font-family:"Hiragino Mincho ProN",serif}
+.pcard i{display:block;font-style:normal;font-size:10.5px;color:#7a5b32}
+.pcard span{display:block;font-size:12px;line-height:1.5}
+.pcard .more{display:none;width:100%;font-size:12px;line-height:1.7;border-top:1px dashed #b49a70;padding-top:4px}
+.pcard.open .more{display:block}
+.pcard .lost{color:#9a2d1d}
+.face{width:52px;height:52px;border-radius:50%;flex:0 0 auto;border:2px solid #6a4a28;object-fit:cover}
+.face.gone{filter:grayscale(1);opacity:.45}
+.face.blank{display:flex;align-items:center;justify-content:center;background:#fffaf0;font-size:20px;font-weight:700}
+.webwrap{display:grid;gap:8px}
+svg.web{width:100%;max-width:440px;height:auto;margin:0 auto;display:block;background:#f6eedb;border:1px solid #b49a70;border-radius:8px}
+svg.web .edge{stroke:#b8a580;stroke-width:1.3}
+svg.web .edge.on{stroke:#b3541e;stroke-width:3}
+svg.web .edge.secret{stroke-dasharray:5 3;stroke:#8a3fb0}
+svg.web .node{cursor:pointer}
+svg.web .node.far{opacity:.42}
+svg.web .name{font-size:11.5px;font-weight:700;text-anchor:middle;fill:#2a1e12;paint-order:stroke;stroke:#f6eedb;stroke-width:3px}
+.picked{background:#fffaf0;border:2px solid #6a4a28;border-radius:8px;padding:9px}
+.picked .who{display:flex;gap:9px;align-items:center}
+.picked .who b{display:block;font-size:15px}.picked .who span{display:block;font-size:12px}
+.picked .rel,.pcard .rel{font-size:12.5px;line-height:1.7}
+#note button.again{width:100%}
+#btn-note.new{animation:pulse 1s ease-in-out infinite alternate}
+@keyframes pulse{from{box-shadow:0 0 0 0 #ffd07a}to{box-shadow:0 0 0 7px rgba(255,208,122,0)}}
+
+@media (min-width:860px){
+  #note .paper{width:min(920px,100%)}
+  .webwrap{grid-template-columns:minmax(0,420px) 1fr;align-items:start}
+  .picked{position:sticky;top:44px}
+  svg.web{width:auto;height:min(600px,calc(100vh - 210px));min-height:420px}
+}
+@media (min-width:900px) and (min-height:600px){
+  #board{width:min(380px,36vw);padding:12px 18px}
+  #board h3{font-size:19px}
+  #board li{font-size:16px;padding:3px 0}
+  #board li i{font-size:12.5px}
+}
+@media (max-height:500px){
+  body.cinema #cine::before,body.cinema #cine::after{height:5vh}
+  #namecard{top:38px;padding:5px 14px 6px 10px}
+  #namecard h3{font-size:21px}
+  #namecard .line{font-size:12px}
+  #caption{bottom:14px}
+  #caption p{font-size:16px;padding:5px 14px}
+  #board{top:40px;max-height:calc(100% - 96px);width:min(300px,38vw);padding:6px 10px}
+  #board li{font-size:11.5px;padding:1px 0}
+  #board .figbox svg{max-height:calc(100vh - 150px)}
+  body.cinema #photo{top:40px}
+  #talk-text{font-size:15px}
+  #year b{font-size:64px}
+}
+@media (max-width:560px) and (orientation:portrait){
+  #board{left:10px;right:10px;top:46px;width:auto;max-height:42vh}
+  #board .figbox svg{max-height:25vh}
+  #talk-text{font-size:17px}
+  #chaptag{font-size:12px;padding:5px 10px;max-width:calc(100vw - 100px)}
+  body:has(#nextch.on) #chaptag{max-width:calc(100vw - 200px)}
+  #board{top:52px}
+  body.cinema #photo{top:52px}
+  /* 手帳のタブは6つ。縦画面でも名前が途中で折り返さないようにする */
+  #note nav{gap:4px}
+  #note nav button{font-size:10.5px;padding-left:0;padding-right:0;white-space:nowrap;letter-spacing:0}
+}
+@media (max-height:500px) and (min-width:640px){
+  .webwrap{grid-template-columns:300px minmax(0,1fr);align-items:start}
+  svg.web{width:300px}
+  .picked{position:sticky;top:30px;max-height:calc(100vh - 100px);overflow:auto}
+}
+/* 横向きのスマホは縦が足りない。手帳の見出しとタブを詰め、「閉じる」は右上に置く */
+@media (max-height:500px) and (min-width:640px){
+  #note .paper h2{font-size:15px;margin:0 0 2px;line-height:1.4}
+  #note nav{top:-10px;padding:2px 0}
+  #note nav button{padding:3px 2px}
+  #note-close{position:fixed;top:calc(16px + env(safe-area-inset-top));right:calc(22px + env(safe-area-inset-right));bottom:auto;width:auto;margin:0;padding:3px 14px;font-size:12px;z-index:3}
+}
+
+/* ---- 場面の一行 ---- */
+#talk-ctx{font-size:12.5px;line-height:1.5;color:#c9bb98;margin-bottom:2px}
+#talk-ctx:empty{display:none}
+#talk.narration #talk-ctx{text-align:center}
+#btn-force{border-color:#c4533c}
+
+/* ---- そのあとの世界 ---- */
+#world{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:19;display:none;width:min(600px,92vw);max-height:80vh;overflow:auto;background:rgba(246,238,220,.97);color:#2a1e12;border:3px solid #6a4a28;border-radius:10px;padding:14px 20px 10px;pointer-events:none}
+#world.on{display:block;animation:fadein .4s both}
+#world small{display:block;font-size:11px;letter-spacing:.2em;color:#7a5b32}
+#world h3{display:inline-block;font-size:clamp(20px,4vw,28px);font-family:"Hiragino Mincho ProN",serif;margin:2px 10px 6px 0}
+#world .tag{display:inline-block;font-size:11px;border:1px solid #6a4a28;border-radius:3px;padding:0 7px;vertical-align:4px}
+#world p{font-size:clamp(15px,2.4vw,18px);line-height:1.8;margin:4px 0}
+#world em{display:block;text-align:right;font-style:normal;font-size:11px;color:#7a5b32;margin-top:4px}
+#end-body .why b .tag{font-weight:400}
+
+/* ---- 力を使う ---- */
+#act{position:fixed;inset:0;z-index:24;display:none;pointer-events:none;user-select:none;-webkit-user-select:none}
+#act.on{display:block}
+body.acting #hud,body.acting #toast,body.acting #photo{display:none}
+#act button{pointer-events:auto;margin:0;touch-action:none}
+#act-top{position:absolute;left:10px;top:calc(8px + env(safe-area-inset-top));max-width:min(440px,calc(100vw - 180px));background:rgba(14,10,7,.84);color:#f6e9cc;border:1px solid #8a6c3c;border-radius:8px;padding:6px 12px}
+#act-goal{font-size:14px;line-height:1.5}
+#act-hp{font-size:15px;color:#ff9a7a;letter-spacing:.08em}
+#act-msg{font-size:12.5px;color:#ffe3a6;line-height:1.5}
+#act-msg:empty{display:none}
+#act-quit{position:absolute;right:10px;top:calc(8px + env(safe-area-inset-top));font-size:12px;padding:6px 10px;width:auto}
+#act-btns{position:absolute;right:calc(12px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));display:grid;grid-template-columns:74px 84px;gap:8px;justify-items:center;align-items:end}
+#act-btns button{width:72px;height:72px;border-radius:50%;padding:0;background:rgba(30,20,12,.86);border:2px solid #dfb056;color:#ffe9bd;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.3}
+#act-btns button b{font-size:15px}
+#act-btns button small{font-size:10px;opacity:.65}
+body.touch #act-btns small{display:none}
+#act-btns button.off{opacity:.35}
+#act-btns #act-hit{width:84px;height:84px;background:rgba(122,40,26,.9);border-color:#ff9a7a}
+#act-btns #act-hit b{font-size:18px}
+#act-btns button:active{transform:scale(.93)}
+#act-over{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,4,3,.62);pointer-events:auto;padding:20px}
+#act-over.on{display:flex;animation:fadein .7s .3s both}
+#act-over>div{text-align:center;color:#ffe9bd}
+#act-over p{font-size:20px;font-family:"Hiragino Mincho ProN",serif;margin-bottom:12px}
+#act-over button{margin:0 5px;width:auto;min-width:130px}
+#act-hurt{position:absolute;inset:0;box-shadow:inset 0 0 90px 20px #b32014;opacity:0}
+#act-hurt.on{animation:hurt .5s both}
+@keyframes hurt{from{opacity:.9}to{opacity:0}}
+@media (max-height:500px){
+  #act-btns{grid-template-columns:repeat(4,auto)}
+  #act-btns button{width:62px;height:62px}
+  #act-btns #act-hit{width:76px;height:76px}
+  #top-left{width:min(280px,calc(100vw - 400px))}
+  #world{max-height:86vh;padding:8px 16px 6px}
+  #world p{line-height:1.6;margin:2px 0}
+}
+
+/* ---- 音の設定 ---- */
+.soundrow .opts{display:flex;flex-wrap:wrap;gap:6px}
+#note .soundrow .opts button{margin:0;min-width:64px;padding:8px 14px;font-size:14px;background:#c9b488;color:#2a1e12}
+#note .soundrow .opts button.on{background:#4a331d;color:#f6e9cc;outline:2px solid #dfb056}
+
+/* ---- 理由の図。四角を矢印でつなぐ ---- */
+#cause{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:23;display:none;width:min(760px,94vw);max-height:84vh;overflow:auto;background:rgba(246,238,220,.98);color:#2a1e12;border:3px solid #6a4a28;border-radius:10px;padding:12px 18px 8px;pointer-events:none}
+#cause.on{display:block;animation:fadein .35s both}
+#cause h3{font-size:clamp(17px,2.6vw,23px);font-family:"Hiragino Mincho ProN",serif;text-align:center;margin-bottom:8px;word-break:auto-phrase}
+#cause .cols{display:flex;gap:16px;justify-content:center;align-items:flex-start}
+#cause .cols>div{flex:1;min-width:0;max-width:420px}
+#cause .cols b{display:block;text-align:center;font-size:13px;margin-bottom:5px;color:#7a5b32}
+#cause small{display:block;text-align:center;font-size:11px;color:#7a5b32;margin-top:6px}
+#cause em{display:block;text-align:right;font-style:normal;font-size:11px;color:#7a5b32}
+.chain{list-style:none;margin:0;padding:0;counter-reset:none}
+.chain li{position:relative;background:#fffaf0;border:2px solid #6a4a28;border-radius:8px;padding:5px 10px;text-align:center;font-size:clamp(13px,2vw,16px);line-height:1.55;word-break:auto-phrase}
+.chain li+li{margin-top:19px}
+.chain li+li::before{content:'▼';position:absolute;left:0;right:0;top:-19px;font-size:11px;line-height:17px;color:#6a4a28}
+.chain li.last{background:#4a331d;color:#ffe9bd;font-weight:700}
+.chain.changed li{border-color:#b3541e}
+.chain.changed li+li::before{color:#b3541e}
+.chain.changed li.last{background:#8a3a14}
+.chain.old li{background:#e9ddc0;color:#5a4a34}
+#note .chain li,#end .chain li{font-size:12.5px;padding:3px 8px}
+#note .chain,#end .chain{max-width:460px;margin:6px auto}
+#note details.why,#end details.why{border-bottom:1px dashed #b49a70;padding:5px 0;font-size:13px}
+@media (max-height:500px){
+  #cause{max-height:96vh;padding:6px 12px 4px}
+  #cause h3{font-size:15px;margin-bottom:4px}
+  .chain li{font-size:11.5px;padding:2px 8px;line-height:1.45;border-width:1.5px}
+  #cause .chain li+li{margin-top:13px}
+  #cause .chain li+li::before{top:-13px;font-size:8px;line-height:12px}
+  #cause small{margin-top:3px}
+}
+@media (max-width:560px) and (orientation:portrait){
+  #cause{padding:8px 10px 6px}
+  #cause .cols{gap:8px}
+  .chain li{font-size:12px;padding:4px 6px}
+}
+
+#talk-who .to{font-size:12px;font-weight:400;opacity:.85;margin-left:4px;letter-spacing:0}
+
+/* はじまりの説明: 左に映像か人物、右に四角の図、下に一言 */
+#story{position:fixed;inset:0;z-index:20;display:none;pointer-events:none;background:#0d0a07;color:#f6e9cc;box-sizing:border-box;padding:calc(46px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));gap:8px 16px;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto;grid-template-areas:'media fig' 'cap cap' 'hint hint'}
+#story.on{display:grid}
+#story .st-media{grid-area:media;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center}
+#story video{width:100%;height:100%;object-fit:contain;display:none}
+#story.film video{display:block}
+#story .st-card{display:none}
+#story.card .st-card{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:'face name' 'face to';align-items:center;column-gap:18px;row-gap:6px}
+.st-card img{grid-area:face;width:min(300px,30vw,46vh);aspect-ratio:1;object-fit:cover;border-radius:14px;border:3px solid #dfb056}
+.st-card .st-name{grid-area:name;align-self:end}
+.st-card .st-name b{display:block;font-size:clamp(20px,3vw,32px);font-family:"Hiragino Mincho ProN",serif}
+.st-card .st-name small{display:block;font-size:clamp(11px,1.4vw,14px);color:#cbb78e;line-height:1.6}
+.st-card .to{grid-area:to;align-self:start;font-size:clamp(13px,1.8vw,18px);color:#ffe3a6}
+#story .st-fig{grid-area:fig;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:6px}
+#story .st-fig h4{text-align:center;font-size:clamp(14px,1.8vw,19px);color:#ffe3a6;font-family:"Hiragino Mincho ProN",serif}
+#story .st-fig .chain{color:#2a1e12}
+#story .st-fig .st-note{display:block;text-align:center;font-size:clamp(10px,1.1vw,12px);color:#b7a27a;line-height:1.5}
+#story .st-fig svg{width:100%;height:auto;max-height:52vh;background:rgba(246,238,220,.96);border-radius:10px}
+.st-sides{display:flex;flex-direction:column;gap:7px}
+.st-sides .side{border:2px solid #dfb056;border-radius:10px;padding:5px 8px}
+.st-sides .side>b{display:block;font-size:clamp(12px,1.4vw,15px);margin-bottom:3px}
+.st-sides .faces{display:flex;flex-wrap:wrap;gap:4px 10px}
+.st-sides .faces span{display:flex;align-items:center;gap:4px;font-size:clamp(11px,1.3vw,14px)}
+.st-sides img{width:30px;height:30px;border-radius:50%;object-fit:cover}
+#story .st-cap{grid-area:cap;text-align:center;font-size:clamp(16px,2.2vw,23px);line-height:1.7;min-height:3.4em;margin:0;font-family:"Hiragino Mincho ProN",serif;word-break:auto-phrase}
+#story em{grid-area:hint;text-align:right;font-style:normal;font-size:11px;color:#b7a27a}
+#caption.on p::after{content:'　▶';font-size:.65em;opacity:.65}
+@media (max-height:500px){
+  #story{padding-top:calc(38px + env(safe-area-inset-top));gap:4px 10px}
+  .st-card img{width:min(200px,26vw,44vh)}
+  #story .st-fig{gap:3px}
+  #story .st-fig h4{font-size:12.5px}
+  #story .st-fig .chain li{font-size:11px;padding:1px 6px;line-height:1.4}
+  #story .st-fig .chain li+li{margin-top:12px}
+  #story .st-fig .chain li+li::before{top:-12px;font-size:8px;line-height:11px}
+  #story .st-fig svg{max-height:56vh}
+  .st-sides{gap:4px}
+  .st-sides .side{padding:2px 6px}
+  .st-sides img{width:22px;height:22px}
+  #story .st-cap{font-size:14.5px;line-height:1.55;min-height:3.1em}
+}
+@media (orientation:portrait){
+  #story{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-areas:'media' 'fig' 'cap' 'hint';padding-top:calc(50px + env(safe-area-inset-top))}
+  #story video{height:auto;aspect-ratio:16/9}
+  #story.card .st-media{min-height:150px}
+  .st-card img{width:min(150px,38vw)}
+  #story .st-fig .chain li{font-size:13px}
+  #story .st-cap{font-size:16px;min-height:5em}
+}
